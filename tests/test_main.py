@@ -1,0 +1,88 @@
+import json
+
+import pytest
+
+from conftest import FIXTURE_NOW, make_config
+from pipeline.fake_llm import FakeLLM
+from pipeline.llm import ChainLLM
+from pipeline.main import run
+from pipeline.models import ChainEntry, Source
+
+SOURCES = [
+    Source("arxiv", "arXiv", "arxiv_rss", "https://fixture.test/arxiv", None, "paper"),
+    Source("hugging-face-daily-papers", "Hugging Face Daily Papers", "hf_daily", "https://fixture.test/hf", "ai", "paper"),
+    Source("hacker-news", "Hacker News", "hn_front", "https://fixture.test/hn", None, "news"),
+    Source("ieee-spectrum", "IEEE Spectrum", "rss", "https://fixture.test/spectrum", "ee", "news"),
+]
+CHAIN = [ChainEntry("gemini", "g", "https://g/", "GEMINI_API_KEY")]
+
+
+@pytest.fixture
+def app_dir(tmp_path):
+    d = tmp_path / "app"
+    d.mkdir()
+    (d / "index.html").write_text("<!doctype html>", encoding="utf-8")
+    (d / "sw.js").write_text("const CACHE='deepscroll-__BUILD__';", encoding="utf-8")
+    return d
+
+
+def _data(out):
+    return {n: json.loads((out / "data" / f"{n}.json").read_text(encoding="utf-8"))
+            for n in ("fresh", "deepcuts", "seen", "meta")}
+
+
+def test_full_run_end_to_end(tmp_path, app_dir, fixture_http):
+    cfg = make_config(SOURCES)
+    out1 = tmp_path / "site1"
+    meta = run("full", cfg, tmp_path / "empty-state", out1, app_dir, fixture_http, FakeLLM(), FIXTURE_NOW,
+               sleep=lambda s: None)
+    d = _data(out1)
+    assert meta["counts"]["new_this_run"] == 7 == len(d["fresh"])  # 8 items, one paper in both HF and arXiv
+    assert all(h["url"].startswith("https://") for c in d["fresh"] for h in c["rabbit_holes"])
+    assert len(d["seen"]) == 7
+    by_id = {c["id"]: c for c in d["fresh"]}
+    assert by_id["arxiv:2612.00001"]["image"] == "https://arxiv.org/html/2612.00001v1/x1.png"
+    assert by_id["arxiv:2612.00002"]["image"] == "https://cdn-uploads.huggingface.co/x/fig.png"
+    assert all(c["kind"] == "deepcut" and c["url"].startswith("https://") for c in d["deepcuts"])
+    assert d["meta"]["sources"]["arxiv"]["ok"] is True and d["meta"]["note"] is None
+
+    out2 = tmp_path / "site2"
+    meta2 = run("full", cfg, out1 / "data", out2, app_dir, fixture_http, FakeLLM(), FIXTURE_NOW,
+                sleep=lambda s: None)
+    assert meta2["counts"]["new_this_run"] == 0
+    assert len(_data(out2)["fresh"]) == 7
+
+
+class NoNetwork:
+    def get(self, url):
+        raise AssertionError(f"network call in publish mode: {url}")
+
+
+def test_publish_mode_no_network(tmp_path, app_dir):
+    meta = run("publish", make_config(SOURCES), tmp_path / "empty", tmp_path / "site", app_dir, NoNetwork(), None,
+               FIXTURE_NOW)
+    assert meta["counts"]["fresh"] == 0
+    assert "first drop" in meta["note"]
+
+
+def test_publish_mode_keeps_previous_meta(tmp_path, app_dir, fixture_http):
+    cfg = make_config(SOURCES)
+    out1 = tmp_path / "site1"
+    run("full", cfg, tmp_path / "empty", out1, app_dir, fixture_http, FakeLLM(), FIXTURE_NOW, sleep=lambda s: None)
+    meta = run("publish", cfg, out1 / "data", tmp_path / "site2", app_dir, NoNetwork(), None, FIXTURE_NOW)
+    assert meta["sources"]["arxiv"]["ok"] is True and meta["llm"]["used"] == ["fake/fake"]
+    assert meta["counts"]["fresh"] == 7
+
+
+def test_no_keys_full_run(tmp_path, app_dir, fixture_http):
+    state = tmp_path / "state"
+    state.mkdir()
+    keep = [{"id": "keep", "added": FIXTURE_NOW.isoformat(), "rabbit_holes": []}]
+    (state / "fresh.json").write_text(json.dumps(keep), encoding="utf-8")
+    cfg = make_config(SOURCES, chain=CHAIN)
+    meta = run("full", cfg, state, tmp_path / "site", app_dir, fixture_http, ChainLLM(CHAIN, env={}), FIXTURE_NOW,
+               sleep=lambda s: None)
+    assert meta["note"] == "no API keys configured"
+    d = _data(tmp_path / "site")
+    assert [c["id"] for c in d["fresh"]] == ["keep"] and d["seen"] == {}
+    assert d["meta"]["llm"]["exhausted"] == {"gemini/g": "no key"}
