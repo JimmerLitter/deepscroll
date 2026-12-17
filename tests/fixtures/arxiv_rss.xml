@@ -1,0 +1,42 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<rss xmlns:arxiv="http://arxiv.org/schemas/atom" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:atom="http://www.w3.org/2005/Atom" version="2.0">
+  <channel>
+    <title>cs.RO+eess.SY updates on arXiv.org</title>
+    <link>http://rss.arxiv.org/rss/cs.RO+eess.SY</link>
+    <description>updates on the arXiv.org e-print archive.</description>
+    <pubDate>Wed, 16 Dec 2026 00:00:00 -0500</pubDate>
+    <item>
+      <title>Dexterous in-hand rotation with $\alpha$-scaled rewards &amp; sim-to-real transfer</title>
+      <link>https://arxiv.org/abs/2612.00001</link>
+      <description>arXiv:2612.00001v1 Announce Type: new 
+Abstract: We train a &lt;b&gt;five-fingered&lt;/b&gt; hand to rotate objects in hand using $\alpha$-scaled rewards and transfer zero-shot to hardware.</description>
+      <guid isPermaLink="false">oai:arXiv.org:2612.00001v1</guid>
+      <category>cs.RO</category>
+      <category>cs.AI</category>
+      <pubDate>Wed, 16 Dec 2026 00:00:00 -0500</pubDate>
+      <arxiv:announce_type>new</arxiv:announce_type>
+      <dc:creator>A. Author, B. Author</dc:creator>
+    </item>
+    <item>
+      <title>Scaling laws for small controllers</title>
+      <link>https://arxiv.org/abs/2612.00002</link>
+      <description>arXiv:2612.00002v1 Announce Type: cross 
+Abstract: We find power-law scaling between controller size and closed-loop tracking error.</description>
+      <guid isPermaLink="false">oai:arXiv.org:2612.00002v1</guid>
+      <category>cs.LG</category>
+      <category>eess.SY</category>
+      <pubDate>Wed, 16 Dec 2026 00:00:00 -0500</pubDate>
+      <arxiv:announce_type>cross</arxiv:announce_type>
+    </item>
+    <item>
+      <title>An old paper, revised</title>
+      <link>https://arxiv.org/abs/2611.99999</link>
+      <description>arXiv:2611.99999v3 Announce Type: replace 
+Abstract: Revised version.</description>
+      <guid isPermaLink="false">oai:arXiv.org:2611.99999v3</guid>
+      <category>cs.RO</category>
+      <pubDate>Wed, 16 Dec 2026 00:00:00 -0500</pubDate>
+      <arxiv:announce_type>replace</arxiv:announce_type>
+    </item>
+  </channel>
+</rss>

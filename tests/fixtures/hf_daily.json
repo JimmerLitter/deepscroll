@@ -1,0 +1,10 @@
+[
+  {"paper": {"id": "2612.00002", "title": "Scaling laws for small controllers", "summary": "We find power-law scaling between controller size and closed-loop tracking error.", "upvotes": 42, "publishedAt": "2026-12-14T10:00:00.000Z", "submittedOnDailyAt": "2026-12-16T08:00:00.000Z"},
+   "mediaUrls": ["https://cdn-uploads.huggingface.co/x/demo.mp4", "https://cdn-uploads.huggingface.co/x/fig.png"],
+   "thumbnail": "https://cdn-thumbnails.huggingface.co/social-thumbnails/papers/2612.00002.png",
+   "title": "Scaling laws for small controllers", "publishedAt": "2026-12-14T10:00:00.000Z"},
+  {"paper": {"id": "2612.00004", "title": "A sparse attention trick for long context", "summary": "Block-sparse attention cuts long-context cost 4x at equal quality.", "upvotes": 7, "publishedAt": "2026-12-15T10:00:00.000Z", "submittedOnDailyAt": "2026-12-16T09:00:00.000Z"},
+   "mediaUrls": [],
+   "thumbnail": "https://cdn-thumbnails.huggingface.co/social-thumbnails/papers/2612.00004.png",
+   "title": "A sparse attention trick for long context", "publishedAt": "2026-12-15T10:00:00.000Z"}
+]

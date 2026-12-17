@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/">
+  <channel>
+    <title>IEEE Spectrum</title>
+    <link>https://spectrum.ieee.org/</link>
+    <description>fixture</description>
+    <item>
+      <title>GaN chargers hit 98% efficiency</title>
+      <link>https://spectrum.ieee.org/gan-charger?utm_source=rss&amp;utm_medium=feed</link>
+      <description>&lt;p&gt;GaN &amp;amp; SiC parts push wall chargers past 98%.&lt;/p&gt;</description>
+      <media:content url="https://spectrum.ieee.org/media-library/gan.jpg" medium="image" type="image/jpeg"/>
+      <pubDate>Wed, 16 Dec 2026 08:00:00 GMT</pubDate>
+    </item>
+    <item>
+      <title>A tokamak holds plasma for a record 20 minutes</title>
+      <link>https://spectrum.ieee.org/tokamak-record</link>
+      <description>&lt;img src="https://spectrum.ieee.org/media-library/tok.jpg?id=1&amp;amp;width=1200" /&gt;&lt;br /&gt;&lt;p&gt;Long-pulse operation is the next hurdle.&lt;/p&gt;</description>
+      <pubDate>Wed, 16 Dec 2026 09:00:00 GMT</pubDate>
+    </item>
+  </channel>
+</rss>
