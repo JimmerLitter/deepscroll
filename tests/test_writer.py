@@ -1,0 +1,107 @@
+from conftest import FIXTURE_NOW, StubLLM, make_topics
+from pipeline.fake_llm import FakeLLM
+from pipeline.llm import LLMBadOutput, LLMExhausted
+from pipeline.models import Item, Profile
+from pipeline.writer import validate_card, write_cards
+
+PROFILE = Profile(reader="an engineer", banned_phrases=["game-changer", "groundbreaking"])
+IDS = ["ai", "robotics", "ee", "fusion-energy"]
+CARD_KEYS = {"id", "kind", "topic", "source", "url", "title", "published", "added", "score", "hook", "why",
+             "details", "tags", "image", "rabbit_holes"}
+
+
+def _pick(i, topic="ee", score=8.0):
+    it = Item(id=f"p{i}", kind="paper", source="arxiv", source_label="arXiv", title=f"Paper {i}",
+              url=f"https://arxiv.org/abs/2612.0000{i}", published="2026-12-16T00:00:00+00:00",
+              summary="An abstract.", image=None, topic_hint=topic)
+    return (it, score, topic)
+
+
+def _hole(title="Buck converter", **kw):
+    h = {"title": title, "hook": "How it steps voltage down", "body": "Switch, inductor, diode.", "wiki": title}
+    h.update(kw)
+    return h
+
+
+def _raw(id, hook="A concrete hook", **kw):
+    r = {"id": id, "hook": hook, "why": "Because it matters.", "details": "What they did.", "topic": "ee",
+         "tags": ["gan", "power"], "rabbit_holes": [_hole(), _hole("MOSFET")]}
+    r.update(kw)
+    return r
+
+
+def test_cards_built_with_all_fields():
+    fake = FakeLLM(card_batch=2)
+    cards, exhausted = write_cards([_pick(i) for i in range(5)], make_topics(), PROFILE, fake, FIXTURE_NOW)
+    assert exhausted is False
+    assert len(fake.calls) == 3 and len(cards) == 5
+    for c in cards:
+        assert set(c) == CARD_KEYS
+        assert 3 <= len(c["tags"]) <= 5
+        assert 2 <= len(c["rabbit_holes"]) <= 3
+        assert c["added"] == FIXTURE_NOW.isoformat() and c["source"] == "arXiv"
+
+
+def test_long_fields_trimmed():
+    card, errors = validate_card(_raw("p1", hook="x" * 50 + " " + "y" * 150), _pick(1)[0], 8.0, IDS, ["game-changer"])
+    assert errors == []
+    assert len(card["hook"]) <= 160 and card["hook"].endswith("…")
+
+
+def test_banned_phrase_retried_then_dropped():
+    stub = StubLLM([
+        {"cards": [_raw("p1", hook="A game-changer for chargers"), _raw("p2")]},
+        {"cards": [_raw("p1", hook="Still a Game-Changer")]},
+    ])
+    stub.card_batch = 5
+    cards, _ = write_cards([_pick(1), _pick(2)], make_topics(), PROFILE, stub, FIXTURE_NOW)
+    assert [c["id"] for c in cards] == ["p2"]
+    assert "p1" in stub.payloads[1]["fix"]
+    assert [i["id"] for i in stub.payloads[1]["items"]] == ["p1"]
+
+
+def test_unknown_duplicate_missing_ids():
+    stub = StubLLM([
+        {"cards": [_raw("zzz"), _raw("p1", hook="first"), _raw("p1", hook="second")]},
+        {"cards": []},
+    ])
+    stub.card_batch = 5
+    cards, _ = write_cards([_pick(1), _pick(2)], make_topics(), PROFILE, stub, FIXTURE_NOW)
+    assert [(c["id"], c["hook"]) for c in cards] == [("p1", "first")]
+    assert stub.payloads[1]["fix"] == {"p2": ["missing from reply"]}
+
+
+def test_bad_output_drops_only_that_batch():
+    stub = StubLLM([LLMBadOutput("x"), {"cards": [_raw("p2")]}])
+    stub.card_batch = 1
+    cards, exhausted = write_cards([_pick(1), _pick(2)], make_topics(), PROFILE, stub, FIXTURE_NOW)
+    assert [c["id"] for c in cards] == ["p2"] and exhausted is False
+
+
+def test_exhausted_returns_partial():
+    stub = StubLLM([{"cards": [_raw("p1")]}, LLMExhausted("x")])
+    stub.card_batch = 1
+    cards, exhausted = write_cards([_pick(1), _pick(2)], make_topics(), PROFILE, stub, FIXTURE_NOW)
+    assert [c["id"] for c in cards] == ["p1"] and exhausted is True
+
+
+def test_hole_without_link_dropped_and_capped():
+    holes = [_hole("A"), _hole("B", wiki=None), _hole("C"), _hole("D", wiki=None, url="https://arxiv.org/abs/1706.03762"),
+             _hole("E")]
+    card, errors = validate_card(_raw("p1", rabbit_holes=holes), _pick(1)[0], 8.0, IDS, [])
+    assert [h["title"] for h in card["rabbit_holes"]] == ["A", "C", "D"]
+
+
+def test_too_few_holes_is_an_error_unless_lenient():
+    raw = _raw("p1", rabbit_holes=[_hole("A")])
+    card, errors = validate_card(raw, _pick(1)[0], 8.0, IDS, [])
+    assert card is None and errors
+    card, errors = validate_card(raw, _pick(1)[0], 8.0, IDS, [], strict_holes=False)
+    assert card is not None and len(card["rabbit_holes"]) == 1
+
+
+def test_bad_topic_falls_back_to_triage_topic_and_tags_cleaned():
+    raw = _raw("p1", topic="space", tags=["GaN", "gan", " Power Electronics ", "", 7, "a", "b", "c", "d"])
+    card, _ = validate_card(raw, _pick(1, topic="ee")[0], 8.0, IDS, [], triage_topic="ee")
+    assert card["topic"] == "ee"
+    assert card["tags"] == ["gan", "power-electronics", "a", "b", "c"]

@@ -38,3 +38,19 @@ def fixture_http():
 @pytest.fixture
 def now():
     return FIXTURE_NOW
+
+
+class StubLLM:
+    triage_batch = 100
+    card_batch = 5
+
+    def __init__(self, replies):
+        self.replies = list(replies)
+        self.payloads = []
+
+    def complete_json(self, system, payload):
+        self.payloads.append(payload)
+        r = self.replies.pop(0)
+        if isinstance(r, Exception):
+            raise r
+        return r

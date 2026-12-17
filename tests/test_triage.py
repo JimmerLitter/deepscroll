@@ -1,4 +1,4 @@
-from conftest import make_topics
+from conftest import StubLLM, make_topics
 from pipeline.fake_llm import FakeLLM
 from pipeline.llm import LLMBadOutput
 from pipeline.models import Item, Profile, Settings
@@ -13,22 +13,6 @@ def _items(n, prefix="i", hint=None):
     return [Item(id=f"{prefix}{k}", kind="paper", source="s", source_label="S", title=f"Title {prefix}{k}",
                  url=f"https://x.test/{prefix}{k}", published="2026-12-16T00:00:00+00:00",
                  summary="word " * 100, topic_hint=hint) for k in range(n)]
-
-
-class StubLLM:
-    triage_batch = 100
-    card_batch = 5
-
-    def __init__(self, replies):
-        self.replies = list(replies)
-        self.payloads = []
-
-    def complete_json(self, system, payload):
-        self.payloads.append(payload)
-        r = self.replies.pop(0)
-        if isinstance(r, Exception):
-            raise r
-        return r
 
 
 def test_system_prompt_mentions_topics_rules_and_banned_phrases():
