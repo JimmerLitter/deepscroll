@@ -1,5 +1,5 @@
 {
   "private": true,
   "type": "module",
-  "scripts": { "test": "node --test app/tests/" }
+  "scripts": { "test": "node --test \"app/tests/*.test.mjs\"" }
 }
