@@ -22,7 +22,8 @@ permissions:
 jobs:
   feed:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # The first real run took 33 min (slow free models); a run killed at the limit loses all its cards.
+    timeout-minutes: 90
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
