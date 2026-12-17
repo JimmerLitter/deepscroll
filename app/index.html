@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' https: data: blob:; style-src 'self'; script-src 'self'; connect-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#0b0d12">
+  <meta name="color-scheme" content="dark">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Deepscroll">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <link rel="icon" type="image/png" href="icons/icon-192.png">
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="app.js"></script>
+  <title>Deepscroll</title>
+</head>
+<body>
+  <svg class="sprite" aria-hidden="true">
+    <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20s-7-4.35-9.2-8.6C1.2 8.2 3 4.5 6.6 4.5c2.1 0 3.6 1.2 5.4 3.2 1.8-2 3.3-3.2 5.4-3.2 3.6 0 5.4 3.7 3.8 6.9C19 15.65 12 20 12 20z"/></symbol>
+    <symbol id="i-save" viewBox="0 0 24 24"><path d="M6.5 3.5h11a1 1 0 0 1 1 1v16l-6.5-4.2-6.5 4.2v-16a1 1 0 0 1 1-1z"/></symbol>
+    <symbol id="i-less" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M8 12h8"/></symbol>
+    <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 14.5V3.5M7.8 7.7 12 3.5l4.2 4.2"/><path d="M6 10.5H5v10h14v-10h-1"/></symbol>
+    <symbol id="i-feed" viewBox="0 0 24 24"><rect x="5" y="3.5" width="14" height="8" rx="2"/><rect x="5" y="13.5" width="14" height="7" rx="2"/></symbol>
+    <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h9M18 7h2M4 17h3M11 17h9"/><circle cx="15.5" cy="7" r="2.3"/><circle cx="8.5" cy="17" r="2.3"/></symbol>
+  </svg>
+
+  <p class="banner" id="banner" role="status" hidden></p>
+  <button class="pill" id="new-drop" type="button" hidden>New cards are in. Tap to load them.</button>
+
+  <main class="feed" id="feed" aria-label="Feed"></main>
+
+  <section class="view" id="view-saved" aria-labelledby="saved-title" hidden>
+    <h1 class="page-title" id="saved-title">Saved</h1>
+    <ul class="saved" id="saved-list"></ul>
+    <div class="empty" id="saved-empty">
+      <p class="empty__title">Nothing saved yet</p>
+      <p class="note">Tap the bookmark on any card to keep it here.</p>
+    </div>
+  </section>
+
+  <section class="view" id="view-settings" aria-labelledby="settings-title" hidden>
+    <h1 class="page-title" id="settings-title">Settings</h1>
+    <p class="callout" id="install-hint" hidden>To install, open this page in Safari, tap Share, then Add to Home Screen.</p>
+
+    <h2 class="section-title">Topics</h2>
+    <p class="note">Mute a topic, or ask for more or less of it.</p>
+    <ul class="topics" id="topic-list"></ul>
+
+    <h2 class="section-title">Taste</h2>
+    <p class="note" id="taste-note"></p>
+    <div class="row"><button class="button button--danger" id="reset-taste" type="button">Reset taste</button></div>
+
+    <h2 class="section-title">Backup</h2>
+    <p class="note">Likes, saves, taste and topic settings live only on this phone. Export a copy to keep them safe.</p>
+    <div class="row">
+      <button class="button" id="export" type="button">Export backup</button>
+      <label class="button" for="import-file">Import backup</label>
+      <input class="visually-hidden" id="import-file" type="file" accept="application/json,.json">
+    </div>
+    <p class="note" id="backup-msg" role="status"></p>
+
+    <h2 class="section-title">Feed status</h2>
+    <ul class="status" id="status"></ul>
+    <h3 class="subhead">Sources</h3>
+    <ul class="sources" id="source-list"></ul>
+  </section>
+
+  <nav class="tabs" aria-label="Sections">
+    <button class="tab" type="button" data-tab="feed" aria-current="page"><svg class="icon" aria-hidden="true"><use href="#i-feed"/></svg>Feed</button>
+    <button class="tab" type="button" data-tab="saved" aria-current="false"><svg class="icon" aria-hidden="true"><use href="#i-save"/></svg>Saved</button>
+    <button class="tab" type="button" data-tab="settings" aria-current="false"><svg class="icon" aria-hidden="true"><use href="#i-sliders"/></svg>Settings</button>
+  </nav>
+
+  <div class="sheet" id="sheet" hidden>
+    <div class="sheet__backdrop" data-close></div>
+    <section class="sheet__panel" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+      <div class="sheet__grip" aria-hidden="true"></div>
+      <button class="sheet__close" type="button" data-close aria-label="Close">&times;</button>
+      <div id="sheet-body"></div>
+    </section>
+  </div>
+
+  <p class="toast" id="toast" role="status" aria-live="polite"></p>
+</body>
+</html>

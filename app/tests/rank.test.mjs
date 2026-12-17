@@ -30,7 +30,9 @@ test("affinity clamped", () => {
   assert.equal(affinity({ topic: { ee: -1e6 }, tag: { gan: -1e6 } }, c, {}), 0.5);
   const liked = affinity({ topic: { ee: 2 }, tag: {} }, c, {});
   assert.ok(liked > 1 && liked < 1.5);
-  assert.ok(affinity(emptyTaste(), c, { ee: 1 }) > 1);
+  const boosted = affinity(emptyTaste(), c, { ee: 1 });
+  assert.ok(boosted > 1 && affinity(emptyTaste(), c, { ee: 2 }) > boosted);
+  assert.ok(affinity(emptyTaste(), c, { ee: -1 }) < 1);
 });
 
 test("holeCards", () => {
@@ -61,9 +63,10 @@ test("buildFeed order", () => {
   assert.deepEqual(feed.map((e) => e.section ?? "|"), ["fresh", "fresh", "|", "rabbit", "deep", "deep"]);
 });
 
-test("buildFeed drops muted topics", () => {
+test("buildFeed: -2 mutes a topic, -1 only ranks it lower", () => {
   const data = { fresh: [card("a", { topic: "ai" }), card("b", { topic: "ee" })], deepcuts: [] };
-  assert.deepEqual(ids(buildFeed(data, st({ boosts: { ai: -1 } }), NOW, noExplore)), ["b", "|"]);
+  assert.deepEqual(ids(buildFeed(data, st({ boosts: { ai: -2 } }), NOW, noExplore)), ["b", "|"]);
+  assert.deepEqual(ids(buildFeed(data, st({ boosts: { ai: -1 } }), NOW, noExplore)), ["b", "a", "|"]);
 });
 
 test("buildFeed deterministic with seed", () => {

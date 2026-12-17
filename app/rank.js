@@ -7,7 +7,8 @@ const FRESH_HOURS = 36;
 const FRESH_DECAY_HOURS = 72;
 const DEEP_BASE = 0.7;
 const TASTE_SCALE = 5;
-const BOOST = 0.25;
+const BOOST_STEP = 0.15; // per slider step; topic boost runs -2 (muted) .. +2
+export const MUTED = -2;
 const FORGET_BELOW = 0.01;
 
 export function mulberry32(seed) {
@@ -46,7 +47,7 @@ export function affinity(taste, card, boosts) {
   const tags = card.tags || [];
   const tagMean = tags.length ? tags.reduce((s, g) => s + (tagW[g] || 0), 0) / tags.length : 0;
   let a = 1 + 0.5 * Math.tanh(((topics[card.topic] || 0) + tagMean) / TASTE_SCALE);
-  if (((boosts || {})[card.topic] || 0) > 0) a += BOOST;
+  a += BOOST_STEP * Math.max(-1, Math.min(2, (boosts || {})[card.topic] || 0));
   return Math.min(1.5, Math.max(0.5, a));
 }
 
@@ -86,7 +87,7 @@ export function buildFeed(data, st, now, rng = Math.random) {
   const nowMs = now instanceof Date ? now.getTime() : now;
   const seen = st.seen || {};
   const boosts = st.boosts || {};
-  const visible = (c) => c && c.id && !seen[c.id] && !(((boosts[c.topic] || 0)) < 0);
+  const visible = (c) => c && c.id && !seen[c.id] && (boosts[c.topic] || 0) > MUTED;
   const aff = (c) => affinity(st.taste, c, boosts);
   const ageH = (c) => {
     const t = Date.parse(c.added);
