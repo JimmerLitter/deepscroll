@@ -1,0 +1,14 @@
+# Wide-net sources that aren't tied to one topic. Triage keeps only what fits your topics.
+
+[[source]]
+label = "Hacker News"
+url = "https://hn.algolia.com/api/v1/search?tags=front_page&hitsPerPage=50"
+type = "hn_front"
+
+[[source]]
+label = "Quanta Magazine"
+url = "https://www.quantamagazine.org/feed/"
+
+[[source]]
+label = "MIT Technology Review"
+url = "https://www.technologyreview.com/feed/"

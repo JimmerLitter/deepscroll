@@ -1,0 +1,15 @@
+# Pipeline knobs.
+
+daily_target = 70        # fresh cards per day, across all runs
+per_run_max = 35         # fresh cards per run, at most
+min_score = 6.0          # triage score (0-10) an item needs to become a card
+topic_cap = 0.4          # soft cap: share of a run's cards any one topic can take
+min_per_topic = 2        # each topic gets at least this many if good candidates exist
+fresh_days = 14          # how long fresh cards stay in the feed
+seen_days = 45           # how long the pipeline remembers items it already looked at
+max_age_days = 3         # ignore feed items older than this
+deepcuts_per_run = 7     # evergreen deep-cut cards added per run
+deepcuts_seed = 40       # deep cuts written on the very first run
+deepcuts_cap = 3000      # size limit of the deep-cut library
+arxiv_figure_cap = 25    # arXiv HTML pages fetched per run to find a figure
+arxiv_delay_s = 3.0      # seconds between arXiv requests (their etiquette)

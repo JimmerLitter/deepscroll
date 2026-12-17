@@ -1,0 +1,30 @@
+# Who the cards are written for. Edit freely.
+
+reader = "An EE-trained engineer who builds things: motors, power electronics, robots, software. Smart, busy and allergic to hype. Knows calculus, circuits, control and ML basics, so skip textbook definitions, but spell out the non-obvious idea."
+
+interests_note = "Frontier engineering and science across the configured topics. Prefer real technical substance: new results, numbers, mechanisms, first-of-a-kind demos."
+
+anti_interests = [
+  "funding rounds, valuations, acquisitions and earnings with no technical content",
+  "crypto and web3",
+  "consumer gadget reviews, deals and shopping guides",
+  "politics and policy fights, unless they change what gets built",
+  "AI drama, personalities and hype pieces",
+  "listicles and opinion takes with no new information",
+]
+
+tone = "Sharp, concrete, conversational. Lead with what is new and how big. Use numbers from the source when it has them. No hype, no exclamation marks, no emojis, no rhetorical questions. Never overstate a result: if it is a simulation, a benchmark or a preprint, the wording must not imply more."
+
+banned_phrases = ["game-changer", "game changer", "revolutionary", "you won't believe", "mind-blowing", "groundbreaking"]
+
+# Style examples only. They are not facts to reuse.
+good_hooks = [
+  "A 7B model matches a 70B on math benchmarks by spending 10x more compute at inference time",
+  "A superconducting magnet held a fusion-grade field for hours without quenching",
+  "A robot learned to fold shirts from 50 demos and handled clothes it had never seen",
+]
+bad_hooks = [
+  "This revolutionary AI will change everything",
+  "Scientists make a groundbreaking discovery in fusion!",
+  "You won't believe what this robot can do",
+]

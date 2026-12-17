@@ -1,0 +1,57 @@
+# Ordered chain of free models. Each model has its own free quota: when one runs
+# out (or errors), the pipeline moves down the list. key_env names the GitHub
+# secret / environment variable that holds the API key.
+#
+# rpm          max requests per minute this pipeline will send to the model
+# triage_batch items scored per triage request
+# card_batch   items written per card-writing request
+
+[[model]]
+provider = "gemini"
+model = "gemini-3.8-flash"
+base_url = "https://generativelanguage.googleapis.com/v1beta/openai/"
+key_env = "GEMINI_API_KEY"
+rpm = 5
+triage_batch = 150
+card_batch = 10
+extra = { reasoning_effort = "low" }
+
+[[model]]
+provider = "gemini"
+model = "gemini-3.6-flash"
+base_url = "https://generativelanguage.googleapis.com/v1beta/openai/"
+key_env = "GEMINI_API_KEY"
+rpm = 5
+triage_batch = 150
+card_batch = 10
+extra = { reasoning_effort = "low" }
+
+[[model]]
+provider = "gemini"
+model = "gemini-3.5-flash-lite"
+base_url = "https://generativelanguage.googleapis.com/v1beta/openai/"
+key_env = "GEMINI_API_KEY"
+rpm = 5
+triage_batch = 150
+card_batch = 10
+extra = { reasoning_effort = "low" }
+
+# Groq's free tier allows about 8K tokens/minute, hence the small batches and rpm 2.
+[[model]]
+provider = "groq"
+model = "openai/gpt-oss-120b"
+base_url = "https://api.groq.com/openai/v1"
+key_env = "GROQ_API_KEY"
+rpm = 2
+triage_batch = 60
+card_batch = 3
+extra = { reasoning_effort = "low" }
+
+[[model]]
+provider = "groq"
+model = "qwen/qwen3.8-27b"
+base_url = "https://api.groq.com/openai/v1"
+key_env = "GROQ_API_KEY"
+rpm = 2
+triage_batch = 60
+card_batch = 3

@@ -1,0 +1,112 @@
+# One [[topic]] block per topic. To add a topic, add a block: no code changes.
+# The next scheduled run picks it up.
+#
+#   id             short unique id (lowercase, dashes)
+#   label          shown in the app
+#   color          chip color in the app, #RRGGBB
+#   interests      what you care about here; steers the AI's picks and deep cuts
+#   arxiv          arXiv categories to pull new papers from (optional)
+#   arxiv_queries  arXiv keyword searches, for areas without good feeds (optional)
+#   [[topic.feed]] RSS/Atom feeds: label, url, optional type ("rss" | "hf_daily"),
+#                  optional kind ("news" | "paper")
+
+[[topic]]
+id = "ai"
+label = "AI"
+color = "#a78bfa"
+interests = "Frontier models and what is genuinely new in them; agents and tool use; reasoning; training and inference efficiency; interpretability and evals; open-weight releases with real technical substance."
+arxiv = []  # Hugging Face Daily Papers already curates the AI firehose
+
+[[topic.feed]]
+label = "Hugging Face Daily Papers"
+url = "https://huggingface.co/api/daily_papers"
+type = "hf_daily"
+kind = "paper"
+
+[[topic.feed]]
+label = "Google DeepMind"
+url = "https://deepmind.google/blog/rss.xml"
+
+[[topic.feed]]
+label = "OpenAI"
+url = "https://openai.com/news/rss.xml"
+
+[[topic.feed]]
+label = "Google Research"
+url = "https://research.google/blog/rss/"
+
+[[topic.feed]]
+label = "NVIDIA Blog"
+url = "https://blogs.nvidia.com/feed/"
+
+[[topic.feed]]
+label = "BAIR"
+url = "https://bair.berkeley.edu/blog/feed.xml"
+
+[[topic.feed]]
+label = "Import AI"
+url = "https://importai.substack.com/feed"
+
+[[topic.feed]]
+label = "Interconnects"
+url = "https://www.interconnects.ai/feed"
+
+[[topic]]
+id = "robotics"
+label = "Robotics"
+color = "#f59e0b"
+interests = "Humanoids; manipulation and dexterity; vision-language-action and robot foundation models; sim-to-real; legged locomotion; actuators and robot hardware."
+arxiv = ["cs.RO"]
+
+[[topic.feed]]
+label = "IEEE Spectrum Robotics"
+url = "https://spectrum.ieee.org/feeds/topic/robotics.rss"
+
+[[topic]]
+id = "ee"
+label = "EE & Chips"
+color = "#34d399"
+interests = "Power electronics, electric machines and motor drives; semiconductors, chips and packaging; analog and RF design; control systems; computer architecture and accelerators."
+arxiv = ["eess.SY", "eess.SP", "cs.AR"]
+
+[[topic.feed]]
+label = "IEEE Spectrum"
+url = "https://spectrum.ieee.org/feeds/feed.rss"
+
+[[topic.feed]]
+label = "Semiconductor Engineering"
+url = "https://semiengineering.com/feed/"
+
+[[topic.feed]]
+label = "EE Times"
+url = "https://www.eetimes.com/feed/"
+
+[[topic.feed]]
+label = "Hackaday"
+url = "https://hackaday.com/blog/feed/"
+
+[[topic]]
+id = "fusion-energy"
+label = "Fusion & Energy"
+color = "#fb7185"
+interests = "Tokamaks and stellarators; HTS magnets; inertial fusion; plasma physics results; technical milestones from fusion companies; grid-scale energy tech with real engineering content."
+arxiv = ["physics.plasm-ph"]
+
+[[topic.feed]]
+label = "Fusion Industry Association"
+url = "https://www.fusionindustryassociation.org/feed/"
+
+[[topic.feed]]
+label = "Phys.org Plasma Physics"
+url = "https://phys.org/rss-feed/physics-news/plasma-physics/"
+
+[[topic]]
+id = "comms"
+label = "Comms"
+color = "#38bdf8"
+interests = "6G and wireless PHY; optical and photonic links; satellite internet; RF front-ends and antennas; information theory and coding; networking at scale."
+arxiv = ["cs.NI", "cs.IT"]
+
+[[topic.feed]]
+label = "Light Reading"
+url = "https://www.lightreading.com/rss.xml"
