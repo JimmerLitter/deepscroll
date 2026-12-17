@@ -18,7 +18,7 @@ def _text(v) -> str:
     return re.sub(r"\s+", " ", v).strip() if isinstance(v, str) else ""
 
 
-def _tags(raw) -> list[str]:
+def clean_tags(raw) -> list[str]:
     out: list[str] = []
     for t in raw if isinstance(raw, list) else []:
         if not isinstance(t, str):
@@ -57,7 +57,7 @@ def validate_card(raw: dict, item: Item, score: float, topic_ids: list[str], ban
             errors.append(f"missing {name}")
     for p in banned_in([hook, why, details], banned):
         errors.append(f"banned phrase: {p}")
-    tags = _tags(raw.get("tags"))
+    tags = clean_tags(raw.get("tags"))
     if not tags:
         errors.append("need 3-5 tags")
     holes = clean_holes(raw.get("rabbit_holes"))
