@@ -45,6 +45,17 @@ class WikiOk:
         return self.inner.get(url)
 
 
+class WikiMissing(WikiOk):
+    """Fixture HTTP, plus a Wikipedia that has none of the titles it is asked about."""
+
+    def get(self, url):
+        if url.startswith("https://en.wikipedia.org/w/api.php?"):
+            titles = parse_qs(urlparse(url).query)["titles"][0].split("|")
+            pages = [{"ns": 0, "title": t, "missing": True} for t in titles]
+            return Response(200, json.dumps({"query": {"pages": pages}}).encode(), {}, url)
+        return self.inner.get(url)
+
+
 def _data(out):
     return {n: json.loads((out / "data" / f"{n}.json").read_text(encoding="utf-8"))
             for n in ("fresh", "deepcuts", "seen", "meta")}
@@ -123,3 +134,14 @@ def test_spent_daily_budget_skips_triage_and_keeps_candidates(tmp_path, app_dir,
     assert "triage" not in [c["task"] for c in fake.calls]  # no quota spent on items that can't be shown
     assert _data(tmp_path / "site")["seen"] == {}  # they stay eligible for the next run
     assert meta["counts"]["deepcuts_this_run"] > 0
+
+
+def test_full_run_logs_phase_times_and_dropped_holes(tmp_path, app_dir, fixture_http):
+    lines = []
+    run("full", make_config(SOURCES), tmp_path / "empty", tmp_path / "site", app_dir, WikiMissing(fixture_http),
+        FakeLLM(), FIXTURE_NOW, sleep=lambda s: None, log=lines.append)
+    phases = [line.split(":")[0] for line in lines if line.startswith("phase ")]
+    assert phases == ["phase fetch", "phase triage", "phase write", "phase verify", "phase images", "phase deepcuts"]
+    dropped = [line for line in lines if line.startswith("  dropped hole ")]
+    assert len(dropped) == 21  # 7 cards x 3 holes, none of them on this Wikipedia
+    assert all("wiki=" in line and "url=" in line for line in dropped)

@@ -35,7 +35,7 @@ def _exhausted_note(report: dict, partial: bool) -> str:
 
 
 def run(mode: str, cfg: Config, state_dir: Path, out_dir: Path, app_dir: Path, http, llm, now: datetime,
-        sleep=time.sleep) -> dict:
+        sleep=time.sleep, clock=time.monotonic, log=lambda line: None) -> dict:
     state = prune(load_state(state_dir), now, cfg.settings)
     prev_meta = read_json(Path(state_dir) / "meta.json", dict, {})
 
@@ -50,8 +50,16 @@ def run(mode: str, cfg: Config, state_dir: Path, out_dir: Path, app_dir: Path, h
         write_site(app_dir, out_dir, state, meta)
         return meta
 
+    mark = clock()
+
+    def phase(name: str, detail: str = "") -> None:  # one log line per phase, so a slow run shows where time went
+        nonlocal mark
+        took, mark = clock() - mark, clock()
+        log(f"phase {name}: {took:.0f}s" + (f", {detail}" if detail else ""))
+
     items, health = fetch_all(cfg, http, now)
     candidates = merge_and_filter(items, state.seen)
+    phase("fetch", f"{len(items)} items, {len(candidates)} not seen before")
     new_cards: list[dict] = []
     deep: list[dict] = []
     note = None
@@ -63,18 +71,30 @@ def run(mode: str, cfg: Config, state_dir: Path, out_dir: Path, app_dir: Path, h
             for cid in scores:
                 state.seen[cid] = now.isoformat()
             picks = select(candidates, scores, cfg.topic_ids, cfg.settings, added)
+            phase("triage", f"{len(scores)} scored, {len(picks)} picked")
         new_cards, partial = write_cards(picks, cfg.topics, cfg.profile, llm, now)
+        phase("write", f"{len(new_cards)} cards")
         verifier = Verifier(http, sleep=sleep, arxiv_delay=cfg.settings.arxiv_delay_s)
         verifier.prefetch([h["wiki"] for c in new_cards for h in c["rabbit_holes"] if h.get("wiki")])
+        kept = total = 0
         for card in new_cards:
-            card["rabbit_holes"] = verify_holes(card["rabbit_holes"], verifier)
+            holes = card["rabbit_holes"]
+            card["rabbit_holes"] = verify_holes(holes, verifier)
+            total, kept = total + len(holes), kept + len(card["rabbit_holes"])
+            ok = {h["title"] for h in card["rabbit_holes"]}
+            for h in holes:
+                if h["title"] not in ok:
+                    log(f"  dropped hole {h['title']!r} wiki={h.get('wiki')!r} url={h.get('url')!r}")
+        phase("verify", f"{kept}/{total} rabbit holes verified")
         attach_images(new_cards, http, sleep=sleep, cap=cfg.settings.arxiv_figure_cap, delay=cfg.settings.arxiv_delay_s)
+        phase("images")
         if partial:
             note = _exhausted_note(llm.report(), partial=True)
         else:
             n = cfg.settings.deepcuts_per_run if state.deepcuts else cfg.settings.deepcuts_seed
             hot = Counter(topic for _, _, topic in picks)
             deep = make_deep_cuts(n, cfg.topics, dict(hot), state.deepcuts, cfg.profile, llm, verifier, now)
+            phase("deepcuts", f"{len(deep)} added")
     except LLMExhausted:
         note = _exhausted_note(llm.report(), partial=bool(new_cards))
 
@@ -106,11 +126,12 @@ def main(argv=None) -> int:
     cfg = load_config(Path(a.config))
     http = FixtureHttp(Path(a.fixtures)) if a.fixtures else RealHttp()
     sleep = (lambda s: None) if a.fixtures else time.sleep
+    log = lambda line: print(line, flush=True)  # noqa: E731 - flushed so the Actions log shows progress live
     llm = None
     if a.mode == "full":
-        llm = FakeLLM() if a.fake_llm else ChainLLM(cfg.chain, os.environ)
+        llm = FakeLLM() if a.fake_llm else ChainLLM(cfg.chain, os.environ, log=log)
     now = datetime.fromisoformat(a.now.replace("Z", "+00:00")) if a.now else datetime.now(timezone.utc)
-    meta = run(a.mode, cfg, Path(a.state_dir), Path(a.out), Path(a.app), http, llm, now, sleep=sleep)
+    meta = run(a.mode, cfg, Path(a.state_dir), Path(a.out), Path(a.app), http, llm, now, sleep=sleep, log=log)
     c = meta.get("counts", {})
     bad = [k for k, v in (meta.get("sources") or {}).items() if not v.get("ok")]
     print(f"deepscroll {a.mode}: new={c.get('new_this_run', 0)} deepcuts+={c.get('deepcuts_this_run', 0)} "

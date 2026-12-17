@@ -31,6 +31,7 @@ class TransportError(Exception):
         super().__init__(f"HTTP {status} {message}".strip())
         self.status = status
         self.retry_after = retry_after
+        self.message = message
 
 
 class _EntryDone(Exception):
@@ -88,8 +89,10 @@ def parse_json_object(content: str) -> dict | None:
 
 class ChainLLM:
     def __init__(self, chain: list[ChainEntry], env: Mapping[str, str], transport: Transport = openai_transport,
-                 sleep: Callable[[float], None] = time.sleep, clock: Callable[[], float] = time.monotonic):
+                 sleep: Callable[[float], None] = time.sleep, clock: Callable[[], float] = time.monotonic,
+                 log: Callable[[str], None] = lambda line: None):
         self.chain = list(chain)
+        self.log = log
         self.env = env
         self.transport = transport
         self.sleep = sleep
@@ -152,10 +155,13 @@ class ChainLLM:
         rate_retries = server_retries = 0
         while True:
             self._pace(entry)
+            started = self.clock()
             try:
                 out = self.transport(entry, key, system, user)
             except TransportError as e:
                 self._last_call[entry.name] = self.clock()
+                what = " ".join(str(x) for x in (e.status or "network error", e.message) if x)
+                self.log(f"llm {entry.name}: failed ({what}) after {self.clock() - started:.0f}s")
                 if e.status == 429:
                     if rate_retries < 2:
                         self.sleep(min(e.retry_after or 10 * 2 ** rate_retries, 60))
@@ -170,6 +176,8 @@ class ChainLLM:
                     self._exhaust(entry, f"unavailable ({e.status or 'network error'})")
                 self._exhaust(entry, f"http {e.status}")
             self._last_call[entry.name] = self.clock()
+            self.log(f"llm {entry.name}: ok after {self.clock() - started:.0f}s "
+                     f"({len(user)} chars in, {len(out)} out)")
             if entry.name not in self.used:
                 self.used.append(entry.name)
             return out

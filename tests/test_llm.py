@@ -131,3 +131,21 @@ def test_fake_llm_cards_and_deepcuts():
     assert len(dc) == 4 and len({c["title"] for c in dc}) == 4
     assert all(c["title"].lower() != "tokamak" for c in dc)
     assert fake.report() == {"used": ["fake/fake"], "exhausted": {}}
+
+
+def test_logs_each_call_with_outcome_error_type_and_duration():
+    lines, ft = [], FakeTime()
+    script = [TransportError(0, None, "APITimeoutError"), '{"a": 1}']
+
+    def transport(entry, api_key, system, user):
+        ft.t += 7  # every call takes 7 s
+        step = script.pop(0)
+        if isinstance(step, Exception):
+            raise step
+        return step
+
+    llm = ChainLLM([G1], BOTH, transport=transport, sleep=ft.sleep, clock=ft.clock, log=lines.append)
+    assert llm.complete_json("sys", {"task": "x"}) == {"a": 1}
+    assert len(lines) == 2
+    assert lines[0] == "llm gemini/g-flash: failed (network error APITimeoutError) after 7s"
+    assert lines[1].startswith("llm gemini/g-flash: ok after 7s")
