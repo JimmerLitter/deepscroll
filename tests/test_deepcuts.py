@@ -10,6 +10,10 @@ PROFILE = Profile(reader="an engineer", banned_phrases=["groundbreaking"])
 class StubVerifier:
     def __init__(self, reject=()):
         self.reject = set(reject)
+        self.prefetched = []
+
+    def prefetch(self, titles):
+        self.prefetched.append(list(titles))
 
     def wiki(self, title):
         if title in self.reject:
@@ -70,3 +74,9 @@ def test_exhausted_returns_partial():
     stub = StubLLM([{"cards": [_raw("Divertor")]}, LLMExhausted("x")])
     out = make_deep_cuts(40, make_topics(), {}, [], PROFILE, stub, StubVerifier(), FIXTURE_NOW)
     assert [c["title"] for c in out] == ["Divertor"]
+
+
+def test_each_chunk_is_checked_in_one_batch():
+    v = StubVerifier()
+    make_deep_cuts(40, make_topics(), {}, [], PROFILE, FakeLLM(), v, FIXTURE_NOW)
+    assert [len(b) for b in v.prefetched] == [20, 20]

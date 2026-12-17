@@ -1,0 +1,57 @@
+{
+ "batchcomplete": true,
+ "query": {
+  "normalized": [
+   {
+    "fromencoded": false,
+    "from": "tokamak",
+    "to": "Tokamak"
+   }
+  ],
+  "redirects": [
+   {
+    "from": "GaN",
+    "to": "Gallium nitride"
+   }
+  ],
+  "pages": [
+   {
+    "ns": 0,
+    "title": "Nope zzqx",
+    "missing": true,
+    "fullurl": "https://en.wikipedia.org/wiki/Nope_zzqx"
+   },
+   {
+    "ns": 0,
+    "title": "Mercury",
+    "pageid": 19007,
+    "fullurl": "https://en.wikipedia.org/wiki/Mercury",
+    "pageprops": {
+     "disambiguation": ""
+    }
+   },
+   {
+    "ns": 0,
+    "title": "Tokamak",
+    "pageid": 31439,
+    "fullurl": "https://en.wikipedia.org/wiki/Tokamak",
+    "thumbnail": {
+     "source": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b2/EAST_plasma_geometry_and_3D_view.webp/500px-EAST_plasma_geometry_and_3D_view.webp?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+     "width": 400,
+     "height": 238
+    }
+   },
+   {
+    "ns": 0,
+    "title": "Gallium nitride",
+    "pageid": 467198,
+    "fullurl": "https://en.wikipedia.org/wiki/Gallium_nitride",
+    "thumbnail": {
+     "source": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/95/GaN_Wurtzite_polyhedra.png/500px-GaN_Wurtzite_polyhedra.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+     "width": 400,
+     "height": 337
+    }
+   }
+  ]
+ }
+}

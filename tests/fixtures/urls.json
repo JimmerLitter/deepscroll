@@ -23,14 +23,6 @@
   200,
   "broken.html"
  ],
- "https://en.wikipedia.org/api/rest_v1/page/summary/Tokamak": [
-  200,
-  "wiki_tokamak.json"
- ],
- "https://en.wikipedia.org/api/rest_v1/page/summary/Mercury": [
-  200,
-  "wiki_disambig.json"
- ],
  "https://export.arxiv.org/api/query?id_list=1706.03762": [
   200,
   "arxiv_api_attention.xml"
@@ -50,5 +42,17 @@
  "https://arxiv.org/html/2612.00003": [
   200,
   "arxiv_html.html"
+ ],
+ "https://en.wikipedia.org/w/api.php?action=query&format=json&formatversion=2&redirects=1&prop=info%7Cpageprops%7Cpageimages&inprop=url&ppprop=disambiguation&piprop=thumbnail&pithumbsize=400&pilimit=50&titles=Tokamak": [
+  200,
+  "wiki_query.json"
+ ],
+ "https://en.wikipedia.org/w/api.php?action=query&format=json&formatversion=2&redirects=1&prop=info%7Cpageprops%7Cpageimages&inprop=url&ppprop=disambiguation&piprop=thumbnail&pithumbsize=400&pilimit=50&titles=Mercury": [
+  200,
+  "wiki_query.json"
+ ],
+ "https://en.wikipedia.org/w/api.php?action=query&format=json&formatversion=2&redirects=1&prop=info%7Cpageprops%7Cpageimages&inprop=url&ppprop=disambiguation&piprop=thumbnail&pithumbsize=400&pilimit=50&titles=Definitely+not+a+page": [
+  200,
+  "wiki_query_missing.json"
  ]
 }

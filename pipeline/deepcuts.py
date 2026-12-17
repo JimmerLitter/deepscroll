@@ -33,7 +33,9 @@ def make_deep_cuts(n: int, topics: list[Topic], hot: dict[str, int], library: li
             continue
         except LLMExhausted:
             break
-        for raw in data.get("cards") if isinstance(data.get("cards"), list) else []:
+        raws = data.get("cards") if isinstance(data.get("cards"), list) else []
+        verifier.prefetch([r["wiki"] for r in raws if isinstance(r, dict) and isinstance(r.get("wiki"), str)])
+        for raw in raws:
             if not isinstance(raw, dict) or raw.get("topic") not in topic_ids:
                 continue
             holes = clean_holes([raw])  # same shape rules as a rabbit hole: title, hook, body, wiki|url

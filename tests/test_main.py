@@ -1,4 +1,5 @@
 import json
+from urllib.parse import parse_qs, urlparse
 
 import pytest
 
@@ -6,6 +7,7 @@ from conftest import FIXTURE_NOW, make_config
 from pipeline.fake_llm import FakeLLM
 from pipeline.llm import ChainLLM
 from pipeline.main import run
+from pipeline.http import Response
 from pipeline.models import ChainEntry, Source
 
 SOURCES = [
@@ -26,6 +28,23 @@ def app_dir(tmp_path):
     return d
 
 
+class WikiOk:
+    """Fixture HTTP, plus a Wikipedia that knows every title it is asked about."""
+
+    def __init__(self, inner):
+        self.inner = inner
+        self.wiki_calls = 0
+
+    def get(self, url):
+        if url.startswith("https://en.wikipedia.org/w/api.php?"):
+            self.wiki_calls += 1
+            titles = parse_qs(urlparse(url).query)["titles"][0].split("|")
+            pages = [{"ns": 0, "title": t, "pageid": i + 1, "fullurl": "https://en.wikipedia.org/wiki/" + t.replace(" ", "_")}
+                     for i, t in enumerate(titles)]
+            return Response(200, json.dumps({"query": {"pages": pages}}).encode(), {}, url)
+        return self.inner.get(url)
+
+
 def _data(out):
     return {n: json.loads((out / "data" / f"{n}.json").read_text(encoding="utf-8"))
             for n in ("fresh", "deepcuts", "seen", "meta")}
@@ -34,11 +53,15 @@ def _data(out):
 def test_full_run_end_to_end(tmp_path, app_dir, fixture_http):
     cfg = make_config(SOURCES)
     out1 = tmp_path / "site1"
-    meta = run("full", cfg, tmp_path / "empty-state", out1, app_dir, fixture_http, FakeLLM(), FIXTURE_NOW,
+    http = WikiOk(fixture_http)
+    meta = run("full", cfg, tmp_path / "empty-state", out1, app_dir, http, FakeLLM(), FIXTURE_NOW,
                sleep=lambda s: None)
     d = _data(out1)
     assert meta["counts"]["new_this_run"] == 7 == len(d["fresh"])  # 8 items, one paper in both HF and arXiv
-    assert all(h["url"].startswith("https://") for c in d["fresh"] for h in c["rabbit_holes"])
+    assert all(len(c["rabbit_holes"]) == 3 for c in d["fresh"])
+    assert all(h["url"].startswith("https://en.wikipedia.org/wiki/") for c in d["fresh"] for h in c["rabbit_holes"])
+    assert len(d["deepcuts"]) == 40
+    assert http.wiki_calls <= 3  # batched: one for the cards, one per deep-cut chunk
     assert len(d["seen"]) == 7
     by_id = {c["id"]: c for c in d["fresh"]}
     assert by_id["arxiv:2612.00001"]["image"] == "https://arxiv.org/html/2612.00001v1/x1.png"

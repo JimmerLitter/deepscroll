@@ -1,5 +1,6 @@
 from conftest import FIXTURES
-from pipeline.enrich import Verifier, attach_images, first_figure, verify_holes
+from pipeline.enrich import Verifier, attach_images, first_figure, verify_holes, wiki_query_url
+from pipeline.http import Response
 
 
 class Sleeps:
@@ -16,24 +17,55 @@ def _hole(title, **kw):
     return h
 
 
-def test_wiki_ok(fixture_http):
-    v = Verifier(fixture_http, sleep=Sleeps())
-    got = v.wiki("Tokamak")
-    assert got["url"] == "https://en.wikipedia.org/wiki/Tokamak"
-    assert got["image"].startswith("https://") and got["source"] == "Wikipedia"
+class ScriptedHttp:
+    def __init__(self, responses):
+        self.responses = list(responses)
+        self.calls = []
+
+    def get(self, url):
+        self.calls.append(url)
+        return self.responses.pop(0) if self.responses else Response(404, b"", {}, url)
 
 
-def test_wiki_disambiguation_and_404_rejected(fixture_http):
-    v = Verifier(fixture_http, sleep=Sleeps())
-    assert v.wiki("Mercury") is None
-    assert v.wiki("Definitely not a page") is None
+def _batch(name="wiki_query.json"):
+    return Response(200, (FIXTURES / name).read_bytes(), {}, "x")
 
 
-def test_wiki_lookups_are_cached(fixture_http):
-    v = Verifier(fixture_http, sleep=Sleeps())
-    v.wiki("Tokamak")
-    v.wiki("Tokamak")
-    assert fixture_http.calls.count("https://en.wikipedia.org/api/rest_v1/page/summary/Tokamak") == 1
+def test_prefetch_is_one_request_and_rejects_bad_pages():
+    http = ScriptedHttp([_batch()])
+    v = Verifier(http, sleep=Sleeps())
+    v.prefetch(["tokamak", "GaN", "Mercury", "Nope zzqx", "tokamak"])
+    assert len(http.calls) == 1 and "titles=tokamak%7CGaN%7CMercury%7CNope+zzqx" in http.calls[0]
+    got = v.wiki("tokamak")
+    assert got["url"] == "https://en.wikipedia.org/wiki/Tokamak" and got["source"] == "Wikipedia"
+    assert got["image"].startswith("https://")
+    assert v.wiki("GaN")["url"] == "https://en.wikipedia.org/wiki/Gallium_nitride"  # redirect followed
+    assert v.wiki("Mercury") is None  # disambiguation page
+    assert v.wiki("Nope zzqx") is None  # missing page
+    assert len(http.calls) == 1
+
+
+def test_prefetch_batches_of_50_with_pacing():
+    empty = Response(200, b'{"query": {"pages": []}}', {}, "x")
+    http = ScriptedHttp([empty, empty, empty])
+    sleeps = Sleeps()
+    Verifier(http, sleep=sleeps, wiki_delay=1.0).prefetch([f"T{i}" for i in range(120)])
+    assert len(http.calls) == 3 and sleeps.calls == [1.0, 1.0]
+
+
+def test_wiki_429_is_retried_after_retry_after():
+    http = ScriptedHttp([Response(429, b"slow down", {"retry-after": "7"}, "x"), _batch()])
+    sleeps = Sleeps()
+    v = Verifier(http, sleep=sleeps)
+    v.prefetch(["tokamak", "GaN", "Mercury", "Nope zzqx"])
+    assert v.wiki("tokamak") is not None and 7.0 in sleeps.calls
+
+
+def test_wiki_gives_up_for_the_run_when_throttled():
+    http = ScriptedHttp([Response(429, b"", {}, "x")] * 3)
+    v = Verifier(http, sleep=Sleeps())
+    assert v.wiki("Tokamak") is None and len(http.calls) == 3
+    assert v.wiki("Stellarator") is None and len(http.calls) == 3  # no more Wikipedia calls this run
 
 
 def test_arxiv_title_must_match(fixture_http):

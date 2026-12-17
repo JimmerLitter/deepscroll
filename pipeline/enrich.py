@@ -5,14 +5,30 @@ import re
 import time
 from html.parser import HTMLParser
 from typing import Callable
-from urllib.parse import quote, urljoin
+from urllib.parse import urlencode, urljoin
 
 import feedparser
 
 from .http import Http
 from .textutil import norm_title
 
-WIKI_SUMMARY = "https://en.wikipedia.org/api/rest_v1/page/summary/"
+WIKI_API = "https://en.wikipedia.org/w/api.php?"
+WIKI_BATCH = 50  # titles per request (API limit for normal clients)
+WIKI_PARAMS = {"action": "query", "format": "json", "formatversion": "2", "redirects": "1",
+               "prop": "info|pageprops|pageimages", "inprop": "url", "ppprop": "disambiguation",
+               "piprop": "thumbnail", "pithumbsize": "400", "pilimit": "50"}
+RETRYABLE = {0, 429, 500, 502, 503, 504}
+
+
+def wiki_query_url(titles: list[str]) -> str:
+    return WIKI_API + urlencode({**WIKI_PARAMS, "titles": "|".join(titles)})
+
+
+def _retry_after(headers: dict) -> float | None:
+    try:
+        return float((headers or {}).get("retry-after", ""))
+    except ValueError:
+        return None
 _ARXIV_ABS = re.compile(r"^https?://(?:www\.)?arxiv\.org/abs/(\d{4}\.\d{4,5}|[a-z\-]+(?:\.[A-Z]{2})?/\d{7})(?:v\d+)?/?$")
 _DOI = re.compile(r"^https?://(?:dx\.)?doi\.org/(10\.\d{4,9}/\S+)$")
 _SOCIAL_THUMB = "social-thumbnails"
@@ -29,28 +45,75 @@ def titles_match(a: str, b: str) -> bool:
 
 
 class Verifier:
-    def __init__(self, http: Http, sleep: Callable[[float], None] = time.sleep, arxiv_delay: float = 3.0):
+    def __init__(self, http: Http, sleep: Callable[[float], None] = time.sleep, arxiv_delay: float = 3.0,
+                 wiki_delay: float = 1.0):
         self.http = http
         self.sleep = sleep
         self.arxiv_delay = arxiv_delay
+        self.wiki_delay = wiki_delay
         self._wiki_cache: dict[str, dict | None] = {}
+        self._wiki_calls = 0
+        self._wiki_down = False  # Wikipedia kept refusing: verify nothing more against it this run
+
+    def prefetch(self, titles: list[str]) -> None:
+        """Look titles up in batches so a run makes a handful of Wikipedia requests, not hundreds."""
+        todo: list[str] = []
+        for t in titles:
+            k = t.strip() if isinstance(t, str) else ""
+            if k and "|" not in k and k not in self._wiki_cache and k not in todo:
+                todo.append(k)
+        for i in range(0, len(todo), WIKI_BATCH):
+            if self._wiki_down:
+                return
+            self._wiki_batch(todo[i: i + WIKI_BATCH])
 
     def wiki(self, title: str) -> dict | None:
-        key = title.strip()
-        if key in self._wiki_cache:
-            return self._wiki_cache[key]
-        result = None
-        resp = self.http.get(WIKI_SUMMARY + quote(key.replace(" ", "_"), safe="_()',.-"))
-        if resp.status == 200:
-            try:
-                d = resp.json()
-            except ValueError:
-                d = {}
-            page = ((d.get("content_urls") or {}).get("desktop") or {}).get("page")
-            if d.get("type") == "standard" and page:
-                result = {"url": page, "image": (d.get("thumbnail") or {}).get("source"), "source": "Wikipedia"}
-        self._wiki_cache[key] = result
-        return result
+        key = title.strip() if isinstance(title, str) else ""
+        if not key or "|" in key:
+            return None
+        if key not in self._wiki_cache and not self._wiki_down:
+            self._wiki_batch([key])
+        return self._wiki_cache.get(key)
+
+    def _wiki_get(self, url: str) -> dict | None:
+        for attempt in range(3):
+            if self._wiki_calls:
+                self.sleep(self.wiki_delay)
+            self._wiki_calls += 1
+            resp = self.http.get(url)
+            if resp.status == 200:
+                try:
+                    data = resp.json()
+                except ValueError:
+                    return None
+                return data if isinstance(data, dict) else None
+            if resp.status not in RETRYABLE:
+                return None
+            if attempt < 2:
+                self.sleep(min(60.0, _retry_after(resp.headers) or 5.0 * (attempt + 1)))
+        return None
+
+    def _wiki_batch(self, batch: list[str]) -> None:
+        data = self._wiki_get(wiki_query_url(batch))
+        if data is None:
+            self._wiki_down = True  # unknown is not "missing": leave these titles uncached
+            return
+        q = data.get("query") or {}
+        alias: dict[str, str] = {}
+        for m in (q.get("normalized") or []) + (q.get("redirects") or []):
+            if isinstance(m, dict) and isinstance(m.get("from"), str) and isinstance(m.get("to"), str):
+                alias[m["from"]] = m["to"]
+        pages = {p.get("title"): p for p in q.get("pages") or [] if isinstance(p, dict)}
+        for t in batch:
+            name = t
+            for _ in range(3):  # normalized -> redirect target
+                name = alias.get(name, name)
+            p = pages.get(name) or {}
+            ok = (p.get("ns") == 0 and not p.get("missing") and not p.get("invalid")
+                  and "disambiguation" not in (p.get("pageprops") or {})
+                  and str(p.get("fullurl", "")).startswith("https://en.wikipedia.org/wiki/"))
+            self._wiki_cache[t] = ({"url": p["fullurl"], "image": (p.get("thumbnail") or {}).get("source"),
+                                    "source": "Wikipedia"} if ok else None)
 
     def paper(self, url: str, title: str) -> dict | None:
         url = (url or "").strip()

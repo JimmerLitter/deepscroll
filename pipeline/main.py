@@ -62,6 +62,7 @@ def run(mode: str, cfg: Config, state_dir: Path, out_dir: Path, app_dir: Path, h
         picks = select(candidates, scores, cfg.topic_ids, cfg.settings, added_last_24h(state, now))
         new_cards, partial = write_cards(picks, cfg.topics, cfg.profile, llm, now)
         verifier = Verifier(http, sleep=sleep, arxiv_delay=cfg.settings.arxiv_delay_s)
+        verifier.prefetch([h["wiki"] for c in new_cards for h in c["rabbit_holes"] if h.get("wiki")])
         for card in new_cards:
             card["rabbit_holes"] = verify_holes(card["rabbit_holes"], verifier)
         attach_images(new_cards, http, sleep=sleep, cap=cfg.settings.arxiv_figure_cap, delay=cfg.settings.arxiv_delay_s)
