@@ -1,0 +1,83 @@
+name: feed
+
+on:
+  schedule:
+    - cron: "30 13 * * *"
+    - cron: "30 20 * * *"
+    - cron: "30 3 * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+concurrency:
+  group: feed
+  cancel-in-progress: false
+
+permissions:
+  contents: write   # push the data branch
+  pages: write
+  id-token: write
+  actions: write    # keep the schedule enabled
+
+jobs:
+  feed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      - name: Restore state from the data branch
+        run: |
+          mkdir -p state
+          if git fetch --depth=1 origin data; then
+            git archive FETCH_HEAD | tar -x -C state
+          else
+            echo "No data branch yet: starting empty."
+          fi
+
+      # Code pushes only rebuild the site from saved state; scheduled and manual runs fetch and write cards.
+      - name: Run the pipeline
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          MODE: ${{ github.event_name == 'push' && 'publish' || 'full' }}
+        run: python -m pipeline.main --mode "$MODE" --state-dir state --out site
+
+      - name: Save state to the data branch
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          out="$RUNNER_TEMP/state-out"
+          rm -rf "$out" && cp -r site/data "$out" && cd "$out"
+          git init -q -b data
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "feed state $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -q -f "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:data
+
+      - uses: actions/configure-pages@v6
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+
+      - id: deploy
+        uses: actions/deploy-pages@v5
+
+      # GitHub turns off schedules in repos with no activity for 60 days; re-enabling keeps it running.
+      - name: Keep the schedule enabled
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/feed.yml/enable"
