@@ -1,8 +1,54 @@
 {
-  "https://fixture.test/arxiv": [200, "arxiv_rss.xml"],
-  "https://fixture.test/hf": [200, "hf_daily.json"],
-  "https://fixture.test/hn": [200, "hn.json"],
-  "https://fixture.test/spectrum": [200, "spectrum.xml"],
-  "https://fixture.test/down": [500, null],
-  "https://fixture.test/broken": [200, "broken.html"]
+ "https://fixture.test/arxiv": [
+  200,
+  "arxiv_rss.xml"
+ ],
+ "https://fixture.test/hf": [
+  200,
+  "hf_daily.json"
+ ],
+ "https://fixture.test/hn": [
+  200,
+  "hn.json"
+ ],
+ "https://fixture.test/spectrum": [
+  200,
+  "spectrum.xml"
+ ],
+ "https://fixture.test/down": [
+  500,
+  null
+ ],
+ "https://fixture.test/broken": [
+  200,
+  "broken.html"
+ ],
+ "https://en.wikipedia.org/api/rest_v1/page/summary/Tokamak": [
+  200,
+  "wiki_tokamak.json"
+ ],
+ "https://en.wikipedia.org/api/rest_v1/page/summary/Mercury": [
+  200,
+  "wiki_disambig.json"
+ ],
+ "https://export.arxiv.org/api/query?id_list=1706.03762": [
+  200,
+  "arxiv_api_attention.xml"
+ ],
+ "https://api.crossref.org/works/10.1002/j.1538-7305.1948.tb01338.x": [
+  200,
+  "crossref_shannon.json"
+ ],
+ "https://arxiv.org/html/2612.00001": [
+  200,
+  "arxiv_html.html"
+ ],
+ "https://arxiv.org/html/2612.00002": [
+  200,
+  "arxiv_html_svg.html"
+ ],
+ "https://arxiv.org/html/2612.00003": [
+  200,
+  "arxiv_html.html"
+ ]
 }

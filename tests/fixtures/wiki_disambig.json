@@ -1,0 +1,18 @@
+{
+ "type": "disambiguation",
+ "title": "Mercury",
+ "content_urls": {
+  "desktop": {
+   "page": "https://en.wikipedia.org/wiki/Mercury",
+   "revisions": "https://en.wikipedia.org/wiki/Mercury?action=history",
+   "edit": "https://en.wikipedia.org/wiki/Mercury?action=edit",
+   "talk": "https://en.wikipedia.org/wiki/Talk:Mercury"
+  },
+  "mobile": {
+   "page": "https://en.wikipedia.org/wiki/Mercury",
+   "revisions": "https://en.wikipedia.org/wiki/Special:History/Mercury",
+   "edit": "https://en.wikipedia.org/wiki/Mercury?action=edit",
+   "talk": "https://en.wikipedia.org/wiki/Talk:Mercury"
+  }
+ }
+}
