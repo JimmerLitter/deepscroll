@@ -72,6 +72,20 @@ jobs:
         with:
           path: site
 
+      # deploy-pages reads this run's artifact list, which can lag a fresh upload for a moment
+      # (one run failed with "No artifacts named github-pages"). Wait until the artifact shows up.
+      - name: Wait until the artifact is listed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for i in $(seq 1 12); do
+            n=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=github-pages" --jq .total_count || echo 0)
+            if [ "$n" -gt 0 ]; then echo "Artifact listed after $i check(s)."; exit 0; fi
+            sleep 5
+          done
+          echo "::error::The github-pages artifact was not listed after 60 seconds."
+          exit 1
+
       - id: deploy
         uses: actions/deploy-pages@v5
 
