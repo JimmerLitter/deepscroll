@@ -36,9 +36,14 @@ def triage(items: list[Item], topics: list[Topic], profile: Profile, llm) -> dic
     return result
 
 
+def daily_budget(settings: Settings, added_last_24h: int) -> int:
+    """How many new cards this run may add."""
+    return max(0, min(settings.per_run_max, settings.daily_target - added_last_24h))
+
+
 def select(items: list[Item], scores: dict[str, tuple[float, str]], topic_ids: list[str], settings: Settings,
            added_last_24h: int) -> list[tuple[Item, float, str]]:
-    budget = max(0, min(settings.per_run_max, settings.daily_target - added_last_24h))
+    budget = daily_budget(settings, added_last_24h)
     if budget == 0:
         return []
     cands = sorted(

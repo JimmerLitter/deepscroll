@@ -109,3 +109,17 @@ def test_no_keys_full_run(tmp_path, app_dir, fixture_http):
     d = _data(tmp_path / "site")
     assert [c["id"] for c in d["fresh"]] == ["keep"] and d["seen"] == {}
     assert d["meta"]["llm"]["exhausted"] == {"gemini/g": "no key"}
+
+
+def test_spent_daily_budget_skips_triage_and_keeps_candidates(tmp_path, app_dir, fixture_http):
+    state = tmp_path / "state"
+    state.mkdir()
+    today = [{"id": f"t{i}", "added": FIXTURE_NOW.isoformat(), "rabbit_holes": []} for i in range(70)]
+    (state / "fresh.json").write_text(json.dumps(today), encoding="utf-8")
+    fake = FakeLLM()
+    meta = run("full", make_config(SOURCES), state, tmp_path / "site", app_dir, WikiOk(fixture_http), fake,
+               FIXTURE_NOW, sleep=lambda s: None)
+    assert meta["counts"]["new_this_run"] == 0
+    assert "triage" not in [c["task"] for c in fake.calls]  # no quota spent on items that can't be shown
+    assert _data(tmp_path / "site")["seen"] == {}  # they stay eligible for the next run
+    assert meta["counts"]["deepcuts_this_run"] > 0

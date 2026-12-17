@@ -20,7 +20,7 @@ from .llm import ChainLLM, LLMExhausted
 from .models import Config
 from .publish import build_meta, write_site
 from .state import added_last_24h, load_state, prune, read_json
-from .triage import select, triage
+from .triage import daily_budget, select, triage
 from .writer import write_cards
 
 NO_CARDS_YET = "No cards yet: the first drop lands after the next scheduled run."
@@ -56,10 +56,13 @@ def run(mode: str, cfg: Config, state_dir: Path, out_dir: Path, app_dir: Path, h
     deep: list[dict] = []
     note = None
     try:
-        scores = triage(candidates, cfg.topics, cfg.profile, llm)
-        for cid in scores:
-            state.seen[cid] = now.isoformat()
-        picks = select(candidates, scores, cfg.topic_ids, cfg.settings, added_last_24h(state, now))
+        added = added_last_24h(state, now)
+        picks = []
+        if daily_budget(cfg.settings, added) > 0:  # a spent budget leaves candidates unseen for the next run
+            scores = triage(candidates, cfg.topics, cfg.profile, llm)
+            for cid in scores:
+                state.seen[cid] = now.isoformat()
+            picks = select(candidates, scores, cfg.topic_ids, cfg.settings, added)
         new_cards, partial = write_cards(picks, cfg.topics, cfg.profile, llm, now)
         verifier = Verifier(http, sleep=sleep, arxiv_delay=cfg.settings.arxiv_delay_s)
         verifier.prefetch([h["wiki"] for c in new_cards for h in c["rabbit_holes"] if h.get("wiki")])

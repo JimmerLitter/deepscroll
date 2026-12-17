@@ -80,3 +80,11 @@ def test_each_chunk_is_checked_in_one_batch():
     v = StubVerifier()
     make_deep_cuts(40, make_topics(), {}, [], PROFILE, FakeLLM(), v, FIXTURE_NOW)
     assert [len(b) for b in v.prefetched] == [20, 20]
+
+
+def test_dedupes_against_the_whole_library_not_just_the_prompt():
+    library = [{"title": f"Old idea {i}"} for i in range(400)] + [{"title": "Tokamak"}]
+    stub = StubLLM([{"cards": [_raw("Tokamak"), _raw("Stellarator")]}])
+    out = make_deep_cuts(2, make_topics(), {}, library, PROFILE, stub, StubVerifier(), FIXTURE_NOW)
+    assert [c["title"] for c in out] == ["Stellarator"]
+    assert "Tokamak" not in stub.payloads[0]["covered"]  # the prompt stays capped at the newest 400

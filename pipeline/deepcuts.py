@@ -20,7 +20,7 @@ def make_deep_cuts(n: int, topics: list[Topic], hot: dict[str, int], library: li
     system = system_prompt(profile, topics)
     topic_ids = [t.id for t in topics]
     covered = [c.get("title", "") for c in library[:COVERED_MAX] if c.get("title")]
-    known = {norm_title(t) for t in covered}
+    known = {norm_title(c["title"]) for c in library if isinstance(c.get("title"), str)}  # whole library
     made: list[dict] = []
     remaining = n
     while remaining > 0:
