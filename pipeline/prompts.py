@@ -60,7 +60,7 @@ CARDS_INSTRUCTIONS = (
     "details: at most 100 words; what they did and how, plainly, for an engineer. "
     "topic: one topic id. "
     "tags: 3-5 short lowercase tags naming specific concepts (for example 'gan', 'diffusion-policy', 'hts-magnet'). "
-    "rabbit_holes: 2-3 deeper cards on the fundamentals or classic work behind this item, each with title "
+    "rabbit_holes: exactly 3 deeper cards on the fundamentals or classic work behind this item, each with title "
     "(the concept or classic paper), hook (at most 100 characters), body (at most 120 words, a crisp explainer), "
     "and EITHER wiki (an exact English Wikipedia article title) OR url (arxiv.org/abs/... or doi.org/... of a real "
     "classic paper). "
@@ -104,7 +104,8 @@ def cards_payload(entries: list[tuple[Item, str]], topic_ids: list[str], fix: di
             "id": "<item id>", "hook": "...", "why": "...", "details": "...", "topic": "<topic id>",
             "tags": ["..."],
             "rabbit_holes": [{"title": "...", "hook": "...", "body": "...", "wiki": "<exact Wikipedia title>"},
-                             {"title": "...", "hook": "...", "body": "...", "url": "https://arxiv.org/abs/..."}],
+                             {"title": "...", "hook": "...", "body": "...", "url": "https://arxiv.org/abs/..."},
+                             {"title": "...", "hook": "...", "body": "...", "wiki": "<exact Wikipedia title>"}],
         }]},
     }
     if fix:

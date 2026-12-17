@@ -105,3 +105,12 @@ def test_bad_topic_falls_back_to_triage_topic_and_tags_cleaned():
     card, _ = validate_card(raw, _pick(1, topic="ee")[0], 8.0, IDS, [], triage_topic="ee")
     assert card["topic"] == "ee"
     assert card["tags"] == ["gan", "power-electronics", "a", "b", "c"]
+
+
+def test_card_request_asks_for_three_rabbit_holes():
+    # The model writes the fewest holes it is allowed (2 every time in a real run), so one failed link left a
+    # card with a single hole. Asked for 3, a card keeps 2 when one fails the link check.
+    from pipeline.prompts import cards_payload
+    payload = cards_payload([(_pick(1)[0], "ai")], IDS)
+    assert "rabbit_holes: exactly 3 " in payload["instructions"]
+    assert len(payload["output"]["cards"][0]["rabbit_holes"]) == 3
