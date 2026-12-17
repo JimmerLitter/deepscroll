@@ -35,6 +35,8 @@ class ScriptedTransport:
         step = self.script[entry.model].pop(0)
         if isinstance(step, int):
             raise TransportError(step)
+        if isinstance(step, Exception):
+            raise step
         return step
 
 
@@ -67,10 +69,47 @@ def test_auth_error_falls_over_without_retry():
     assert llm.report()["exhausted"]["gemini/g-flash"] == "http 401"
 
 
-def test_server_error_retried_twice():
-    llm, tr, ft = _llm([G1], BOTH, {"g-flash": [503, 500, '{"a": 2}']})
+def test_server_error_retried_once():
+    llm, tr, ft = _llm([G1], BOTH, {"g-flash": [503, '{"a": 2}']})
     assert llm.complete_json("sys", {"task": "x"}) == {"a": 2}
-    assert [s for s in ft.sleeps if s in (5, 15)] == [5, 15]  # pacing may top up between backoffs
+    assert 5 in ft.sleeps
+
+
+def test_second_server_error_drops_the_model():
+    # An overloaded model returned 503s in streaks in real runs; a third try only burned more time.
+    llm, tr, ft = _llm([G1, G2], BOTH, {"g-flash": [503, 500], "g-lite": ['{"a": 2}']})
+    assert llm.complete_json("sys", {"task": "x"}) == {"a": 2}
+    assert [c[0] for c in tr.calls] == ["g-flash", "g-flash", "g-lite"]
+    assert 15 not in ft.sleeps
+    assert llm.report()["exhausted"]["gemini/g-flash"] == "unavailable (500)"
+
+
+def test_timeout_drops_the_model_without_a_retry():
+    # Healthy calls took at most ~60 s; one that hangs for the whole 120 s timeout cost 2 more minutes per retry.
+    hang = TransportError(0, None, "APITimeoutError", timed_out=True)
+    llm, tr, ft = _llm([G1, G2], BOTH, {"g-flash": [hang], "g-lite": ['{"a": 3}']})
+    assert llm.complete_json("sys", {"task": "x"}) == {"a": 3}
+    assert [c[0] for c in tr.calls] == ["g-flash", "g-lite"]
+    assert llm.report()["exhausted"]["gemini/g-flash"] == "unavailable (timed out)"
+
+
+@pytest.mark.parametrize("name,timed_out", [("APITimeoutError", True), ("APIConnectionError", False)])
+def test_transport_tells_a_timeout_from_a_connection_error(monkeypatch, name, timed_out):
+    import httpx2
+    import openai
+    from pipeline.llm import openai_transport
+
+    class Client:
+        def __init__(self, **kw):
+            self.chat = self.completions = self
+
+        def create(self, **kw):
+            raise getattr(openai, name)(request=httpx2.Request("POST", "https://g/chat/completions"))
+
+    monkeypatch.setattr(openai, "OpenAI", Client)
+    with pytest.raises(TransportError) as err:
+        openai_transport(G1, "key", "sys", "user")
+    assert err.value.status == 0 and err.value.timed_out is timed_out
 
 
 def test_bad_json_retried_once():
@@ -135,7 +174,7 @@ def test_fake_llm_cards_and_deepcuts():
 
 def test_logs_each_call_with_outcome_error_type_and_duration():
     lines, ft = [], FakeTime()
-    script = [TransportError(0, None, "APITimeoutError"), '{"a": 1}']
+    script = [TransportError(0, None, "APIConnectionError"), '{"a": 1}']
 
     def transport(entry, api_key, system, user):
         ft.t += 7  # every call takes 7 s
@@ -147,5 +186,5 @@ def test_logs_each_call_with_outcome_error_type_and_duration():
     llm = ChainLLM([G1], BOTH, transport=transport, sleep=ft.sleep, clock=ft.clock, log=lines.append)
     assert llm.complete_json("sys", {"task": "x"}) == {"a": 1}
     assert len(lines) == 2
-    assert lines[0] == "llm gemini/g-flash: failed (network error APITimeoutError) after 7s"
+    assert lines[0] == "llm gemini/g-flash: failed (network error APIConnectionError) after 7s"
     assert lines[1].startswith("llm gemini/g-flash: ok after 7s")

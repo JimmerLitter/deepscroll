@@ -27,11 +27,12 @@ class LLMBadOutput(LLMError):
 
 
 class TransportError(Exception):
-    def __init__(self, status: int, retry_after: float | None = None, message: str = ""):
+    def __init__(self, status: int, retry_after: float | None = None, message: str = "", timed_out: bool = False):
         super().__init__(f"HTTP {status} {message}".strip())
         self.status = status
         self.retry_after = retry_after
         self.message = message
+        self.timed_out = timed_out
 
 
 class _EntryDone(Exception):
@@ -65,7 +66,9 @@ def openai_transport(entry: ChainEntry, api_key: str, system: str, user: str) ->
     except APIStatusError as e:
         status = getattr(e, "status_code", None) or getattr(getattr(e, "response", None), "status_code", 0)
         raise TransportError(int(status), _retry_after(e), type(e).__name__) from None
-    except (APIConnectionError, APITimeoutError) as e:
+    except APITimeoutError:  # a subclass of APIConnectionError, so it has to be caught first
+        raise TransportError(0, None, "APITimeoutError", timed_out=True) from None
+    except APIConnectionError as e:
         raise TransportError(0, None, type(e).__name__) from None
     if not resp.choices:
         return ""
@@ -169,11 +172,14 @@ class ChainLLM:
                         continue
                     self._exhaust(entry, "rate limited (429)")
                 if e.status == 0 or e.status >= 500:
-                    if server_retries < 2:
-                        self.sleep((5, 15)[server_retries])
+                    # One quick retry; a second failure or a 120 s hang means the model is overloaded, and in
+                    # real runs more retries only burned minutes before the chain moved on anyway.
+                    if server_retries < 1 and not e.timed_out:
+                        self.sleep(5)
                         server_retries += 1
                         continue
-                    self._exhaust(entry, f"unavailable ({e.status or 'network error'})")
+                    self._exhaust(entry, "unavailable (timed out)" if e.timed_out
+                                  else f"unavailable ({e.status or 'network error'})")
                 self._exhaust(entry, f"http {e.status}")
             self._last_call[entry.name] = self.clock()
             self.log(f"llm {entry.name}: ok after {self.clock() - started:.0f}s "
