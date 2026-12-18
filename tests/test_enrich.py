@@ -1,5 +1,9 @@
+import json
+from urllib.parse import parse_qs, urlparse
+
 from conftest import FIXTURES
-from pipeline.enrich import Verifier, attach_images, first_figure, verify_holes, wiki_query_url
+from pipeline.enrich import (Verifier, attach_images, case_variants, clean_wiki_title, first_figure, verify_holes,
+                             wiki_query_url)
 from pipeline.http import Response
 
 
@@ -25,6 +29,21 @@ class ScriptedHttp:
     def get(self, url):
         self.calls.append(url)
         return self.responses.pop(0) if self.responses else Response(404, b"", {}, url)
+
+
+class KnownWiki:
+    """A Wikipedia API that has exactly these article titles."""
+
+    def __init__(self, titles):
+        self.titles = set(titles)
+        self.calls = []
+
+    def get(self, url):
+        self.calls.append(url)
+        asked = parse_qs(urlparse(url).query)["titles"][0].split("|")
+        pages = [{"ns": 0, "title": t, "fullurl": "https://en.wikipedia.org/wiki/" + t.replace(" ", "_")}
+                 if t in self.titles else {"ns": 0, "title": t, "missing": True} for t in asked]
+        return Response(200, json.dumps({"query": {"pages": pages}}).encode(), {}, url)
 
 
 def _batch(name="wiki_query.json"):
@@ -66,6 +85,35 @@ def test_wiki_gives_up_for_the_run_when_throttled():
     v = Verifier(http, sleep=Sleeps())
     assert v.wiki("Tokamak") is None and len(http.calls) == 3
     assert v.wiki("Stellarator") is None and len(http.calls) == 3  # no more Wikipedia calls this run
+
+
+def test_wiki_titles_are_cleaned_before_lookup():
+    # Seen in a real run: titles copied out of URLs, and typographic hyphens that no real title uses.
+    assert clean_wiki_title("Kullback%E2%80%93Leibler_divergence") == "Kullback\u2013Leibler divergence"
+    assert clean_wiki_title(" Phase\u2011locked\u2010loop  design ") == "Phase-locked-loop design"
+    assert clean_wiki_title("100% renewable energy") == "100% renewable energy"
+
+
+def test_case_variants_lowercase_capitalized_words_after_the_first():
+    assert case_variants("Vision Transformer") == ["Vision transformer"]
+    assert case_variants("Hidden Markov Model") == ["Hidden markov Model", "Hidden Markov model", "Hidden markov model"]
+    assert case_variants("Phase-Locked Loop")[-1] == "Phase-locked loop"
+    assert case_variants("Kullback\u2013Leibler Divergence") == ["Kullback\u2013Leibler divergence"]
+    assert case_variants("Transformer (Machine Learning)")[-1] == "Transformer (machine learning)"
+    assert case_variants("MOSFET") == [] and case_variants("Kalman filter") == []
+    assert len(case_variants("Aa Bb Cc Dd Ee Ff")) == 15  # capped at 4 words
+
+
+def test_missing_titles_get_one_more_batch_with_capitalization_fixed():
+    wiki = KnownWiki({"Vision transformer", "Kullback\u2013Leibler divergence", "Hidden Markov model"})
+    v = Verifier(wiki, sleep=Sleeps())
+    v.prefetch(["Vision Transformer", "Kullback%E2%80%93Leibler_divergence", "Hidden Markov Model", "Made Up Thing"])
+    assert len(wiki.calls) == 2  # the titles as written, then capitalization variants of the missing ones
+    assert v.wiki("Vision Transformer")["url"] == "https://en.wikipedia.org/wiki/Vision_transformer"
+    assert v.wiki("Kullback%E2%80%93Leibler_divergence")["url"].endswith("/Kullback\u2013Leibler_divergence")
+    assert v.wiki("Hidden Markov Model")["url"].endswith("/Hidden_Markov_model")
+    assert v.wiki("Made Up Thing") is None
+    assert len(wiki.calls) == 2
 
 
 def test_arxiv_title_must_match(fixture_http):

@@ -5,7 +5,7 @@ import re
 import time
 from html.parser import HTMLParser
 from typing import Callable
-from urllib.parse import urlencode, urljoin
+from urllib.parse import unquote, urlencode, urljoin
 
 import feedparser
 
@@ -18,10 +18,35 @@ WIKI_PARAMS = {"action": "query", "format": "json", "formatversion": "2", "redir
                "prop": "info|pageprops|pageimages", "inprop": "url", "ppprop": "disambiguation",
                "piprop": "thumbnail", "pithumbsize": "400", "pilimit": "50"}
 RETRYABLE = {0, 429, 500, 502, 503, 504}
+_ODD_HYPHENS = str.maketrans({"‐": "-", "‑": "-"})  # typographic hyphens: no real title uses them
+_CAP_WORD = re.compile(r"\(?[A-Z][a-z]+\)?")
+MAX_CASE_WORDS = 4  # at most 15 variants per title
 
 
 def wiki_query_url(titles: list[str]) -> str:
     return WIKI_API + urlencode({**WIKI_PARAMS, "titles": "|".join(titles)})
+
+
+def clean_wiki_title(title: str) -> str:
+    """Undo what models do to Wikipedia titles: URL encoding, underscores and typographic hyphens."""
+    t = unquote(title) if "%" in title else title
+    return re.sub(r"\s+", " ", t.replace("_", " ").translate(_ODD_HYPHENS)).strip()
+
+
+def case_variants(title: str) -> list[str]:
+    """Wikipedia capitalizes only a title's first word, but models title-case concepts ("Vision Transformer").
+    Returns the title with its capitalized words after the first lowercased, in every combination, fewest first;
+    proper nouns stay right in some of them ("Hidden Markov model")."""
+    parts = re.split(r"([ \-])", title)
+    caps = [i for i in range(2, len(parts), 2) if _CAP_WORD.fullmatch(parts[i])][:MAX_CASE_WORDS]
+    out = []
+    for mask in sorted(range(1, 2 ** len(caps)), key=lambda m: bin(m).count("1")):
+        p = list(parts)
+        for bit, i in enumerate(caps):
+            if mask >> bit & 1:
+                p[i] = p[i].lower()
+        out.append("".join(p))
+    return out
 
 
 def _retry_after(headers: dict) -> float | None:
@@ -56,24 +81,31 @@ class Verifier:
         self._wiki_down = False  # Wikipedia kept refusing: verify nothing more against it this run
 
     def prefetch(self, titles: list[str]) -> None:
-        """Look titles up in batches so a run makes a handful of Wikipedia requests, not hundreds."""
+        """Look titles up in batches so a run makes a handful of Wikipedia requests, not hundreds. Titles missing
+        as written get one more batch with their capitalization fixed."""
+        names = [clean_wiki_title(t) for t in titles if isinstance(t, str)]
+        self._lookup(names)
+        self._lookup([v for n in names if n in self._wiki_cache and self._wiki_cache[n] is None
+                      for v in case_variants(n)])
+
+    def wiki(self, title: str) -> dict | None:
+        name = clean_wiki_title(title) if isinstance(title, str) else ""
+        if name not in self._wiki_cache:
+            self.prefetch([name])
+        for n in [name] + case_variants(name):
+            if self._wiki_cache.get(n):
+                return self._wiki_cache[n]
+        return None
+
+    def _lookup(self, names: list[str]) -> None:
         todo: list[str] = []
-        for t in titles:
-            k = t.strip() if isinstance(t, str) else ""
+        for k in names:
             if k and "|" not in k and k not in self._wiki_cache and k not in todo:
                 todo.append(k)
         for i in range(0, len(todo), WIKI_BATCH):
             if self._wiki_down:
                 return
             self._wiki_batch(todo[i: i + WIKI_BATCH])
-
-    def wiki(self, title: str) -> dict | None:
-        key = title.strip() if isinstance(title, str) else ""
-        if not key or "|" in key:
-            return None
-        if key not in self._wiki_cache and not self._wiki_down:
-            self._wiki_batch([key])
-        return self._wiki_cache.get(key)
 
     def _wiki_get(self, url: str) -> dict | None:
         for attempt in range(3):
