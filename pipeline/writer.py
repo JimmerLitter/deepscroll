@@ -4,9 +4,10 @@ from __future__ import annotations
 import re
 from datetime import datetime
 
+from .enrich import verify_holes
 from .llm import LLMBadOutput, LLMExhausted
 from .models import Item, Profile, Topic
-from .prompts import cards_payload, system_prompt
+from .prompts import cards_payload, holes_payload, system_prompt
 from .textutil import trim_words
 
 HOOK_MAX, WHY_MAX, DETAILS_MAX = 160, 260, 900
@@ -129,3 +130,36 @@ def write_cards(picks: list[tuple[Item, float, str]], topics: list[Topic], profi
     except LLMExhausted:
         return [done[p[0].id] for p in picks if p[0].id in done], True
     return [done[p[0].id] for p in picks if p[0].id in done], False
+
+
+def refill_holes(cards: list[dict], dropped: dict[str, list[str]], topics: list[Topic], profile: Profile, llm,
+                 verifier) -> tuple[int, bool]:
+    """Cards left with fewer than MIN_HOLES verified rabbit holes ask the model once more, avoiding the titles that
+    failed. New holes are verified and appended up to MAX_HOLES. Returns (holes added, exhausted)."""
+    thin = [c for c in cards if len(c["rabbit_holes"]) < MIN_HOLES]
+    system = system_prompt(profile, topics)
+    step = max(1, llm.card_batch)
+    added = 0
+    for i in range(0, len(thin), step):
+        batch = thin[i: i + step]
+        try:
+            data = llm.complete_json(system, holes_payload(batch, dropped))
+        except LLMBadOutput:
+            continue
+        except LLMExhausted:
+            return added, True
+        replies = {r["id"]: r for r in (data.get("cards") if isinstance(data.get("cards"), list) else [])
+                   if isinstance(r, dict) and isinstance(r.get("id"), str)}
+        new = {c["id"]: [h for h in clean_holes((replies.get(c["id"]) or {}).get("rabbit_holes"))
+                         if not banned_in([h["hook"], h["body"]], profile.banned_phrases)] for c in batch}
+        verifier.prefetch([h["wiki"] for holes in new.values() for h in holes if h.get("wiki")])
+        for card in batch:
+            have = {h["url"] for h in card["rabbit_holes"]}
+            for h in verify_holes(new[card["id"]], verifier):
+                if len(card["rabbit_holes"]) >= MAX_HOLES:
+                    break
+                if h["url"] not in have:
+                    have.add(h["url"])
+                    card["rabbit_holes"].append(h)
+                    added += 1
+    return added, False

@@ -27,6 +27,10 @@ def _h(s: str) -> int:
     return int(hashlib.sha1(s.encode()).hexdigest()[:8], 16)
 
 
+def _hole(w: str) -> dict:
+    return {"title": w, "hook": f"The idea behind {w}", "body": f"A short explainer about {w} would go here.", "wiki": w}
+
+
 class FakeLLM:
     def __init__(self, triage_batch: int = 50, card_batch: int = 5):
         self.triage_batch = triage_batch
@@ -45,6 +49,8 @@ class FakeLLM:
             return {"cards": [self._card(it) for it in payload.get("items", [])]}
         if task == "deepcuts":
             return {"cards": self._deepcuts(payload)}
+        if task == "rabbit_holes":
+            return {"cards": [self._more_holes(c) for c in payload.get("cards", [])]}
         raise ValueError(f"FakeLLM: unknown task {task!r}")
 
     @staticmethod
@@ -64,12 +70,15 @@ class FakeLLM:
             "details": trim_words(summary, 600),
             "topic": it.get("topic", "other"),
             "tags": ["demo", it.get("topic", "other"), "fake-llm"],
-            "rabbit_holes": [
-                {"title": w, "hook": f"The idea behind {w}", "body": f"A short explainer about {w} would go here.",
-                 "wiki": w}
-                for w in holes
-            ],
+            "rabbit_holes": [_hole(w) for w in holes],
         }
+
+    @staticmethod
+    def _more_holes(c: dict) -> dict:
+        avoid = {norm_title(t) for t in c.get("avoid", [])}
+        start = _h(c["id"] + "/more") % len(WIKI_POOL)
+        pool = [WIKI_POOL[(start + k) % len(WIKI_POOL)] for k in range(len(WIKI_POOL))]
+        return {"id": c["id"], "rabbit_holes": [_hole(w) for w in pool if norm_title(w) not in avoid][:3]}
 
     @staticmethod
     def _deepcuts(payload: dict) -> list[dict]:

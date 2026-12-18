@@ -34,12 +34,17 @@ def system_prompt(profile: Profile, topics: list[Topic]) -> str:
         "RULES:",
         "- State only facts that appear in the provided source text. Never invent numbers, names, or results.",
         "- Background and explainers may use well-established textbook knowledge only.",
-        "- Every background card must point to a real source: an exact English Wikipedia article title, "
-        "or the arxiv.org/abs or doi.org URL of a real classic paper. If unsure a source exists, pick another.",
+        "- Every background card must point to a real source, preferably the exact title of an English Wikipedia "
+        "article. Use an arxiv.org/abs URL only for a classic paper whose ID you are certain of. If unsure a source "
+        "exists, pick another.",
         "- The user message is a JSON task. Reply with one JSON object in exactly the requested output format.",
     ]
     return "\n".join(lines)
 
+
+# Wikipedia first: titles are checked in one batch, and in a real run 3 of 4 DOIs from the model did not exist.
+SOURCE_FIELD = ("wiki (the exact title of an English Wikipedia article); only when no article covers it, url (the "
+                "arxiv.org/abs/... link of a classic paper whose ID you are certain of) instead")
 
 TRIAGE_INSTRUCTIONS = (
     "Score every item 0-10 for how much this reader would want it in today's feed. "
@@ -62,8 +67,7 @@ CARDS_INSTRUCTIONS = (
     "tags: 3-5 short lowercase tags naming specific concepts (for example 'gan', 'diffusion-policy', 'hts-magnet'). "
     "rabbit_holes: exactly 3 deeper cards on the fundamentals or classic work behind this item, each with title "
     "(the concept or classic paper), hook (at most 100 characters), body (at most 120 words, a crisp explainer), "
-    "and EITHER wiki (an exact English Wikipedia article title) OR url (arxiv.org/abs/... or doi.org/... of a real "
-    "classic paper). "
+    f"and {SOURCE_FIELD}. "
     "If 'fix' lists problems for an id, correct them."
 )
 
@@ -72,8 +76,14 @@ DEEPCUTS_INSTRUCTIONS = (
     "should know. Spread them across the topics, leaning toward 'hot' topics (counts of today's picks). "
     "Never repeat anything listed in 'covered'. Each card: topic (a topic id), title, hook (at most 100 "
     "characters), body (at most 120 words, a crisp explainer with the core idea and why it matters), tags (2-5 "
-    "lowercase), and EITHER wiki (an exact English Wikipedia article title) OR url (arxiv.org/abs/... or "
-    "doi.org/... of a real classic paper)."
+    f"lowercase), and {SOURCE_FIELD}."
+)
+
+HOLES_INSTRUCTIONS = (
+    "These cards lost rabbit holes because their sources could not be found. For each card write 3 new rabbit "
+    "holes on the fundamentals or classic work behind it, each with title (the concept), hook (at most 100 "
+    "characters), body (at most 120 words, a crisp explainer) and wiki (the exact title of an English Wikipedia "
+    "article you are sure exists). Never reuse anything in the card's 'avoid' list."
 )
 
 
@@ -104,7 +114,7 @@ def cards_payload(entries: list[tuple[Item, str]], topic_ids: list[str], fix: di
             "id": "<item id>", "hook": "...", "why": "...", "details": "...", "topic": "<topic id>",
             "tags": ["..."],
             "rabbit_holes": [{"title": "...", "hook": "...", "body": "...", "wiki": "<exact Wikipedia title>"},
-                             {"title": "...", "hook": "...", "body": "...", "url": "https://arxiv.org/abs/..."},
+                             {"title": "...", "hook": "...", "body": "...", "wiki": "<exact Wikipedia title>"},
                              {"title": "...", "hook": "...", "body": "...", "wiki": "<exact Wikipedia title>"}],
         }]},
     }
@@ -123,4 +133,16 @@ def deepcuts_payload(n: int, topic_ids: list[str], hot: dict[str, int], covered:
         "covered": list(covered),
         "output": {"cards": [{"topic": "<topic id>", "title": "...", "hook": "...", "body": "...",
                               "tags": ["..."], "wiki": "<exact Wikipedia title>"}]},
+    }
+
+
+def holes_payload(cards: list[dict], dropped: dict[str, list[str]]) -> dict:
+    return {
+        "task": "rabbit_holes",
+        "instructions": HOLES_INSTRUCTIONS,
+        "cards": [{"id": c["id"], "title": c["title"], "hook": c["hook"],
+                   "avoid": [h["title"] for h in c["rabbit_holes"]] + list(dropped.get(c["id"], []))}
+                  for c in cards],
+        "output": {"cards": [{"id": "<card id>", "rabbit_holes": [
+            {"title": "...", "hook": "...", "body": "...", "wiki": "<exact Wikipedia title>"}]}]},
     }

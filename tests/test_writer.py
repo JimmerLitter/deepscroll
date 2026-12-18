@@ -1,8 +1,10 @@
+import re
+
 from conftest import FIXTURE_NOW, StubLLM, make_topics
 from pipeline.fake_llm import FakeLLM
 from pipeline.llm import LLMBadOutput, LLMExhausted
 from pipeline.models import Item, Profile
-from pipeline.writer import validate_card, write_cards
+from pipeline.writer import refill_holes, validate_card, write_cards
 
 PROFILE = Profile(reader="an engineer", banned_phrases=["game-changer", "groundbreaking"])
 IDS = ["ai", "robotics", "ee", "fusion-energy"]
@@ -114,3 +116,57 @@ def test_card_request_asks_for_three_rabbit_holes():
     payload = cards_payload([(_pick(1)[0], "ai")], IDS)
     assert "rabbit_holes: exactly 3 " in payload["instructions"]
     assert len(payload["output"]["cards"][0]["rabbit_holes"]) == 3
+
+
+def test_sources_are_wikipedia_articles_not_dois():
+    # In a real run 3 of the 4 DOIs spot-checked did not exist, and the example nudged one hole in 3 to a paper link.
+    from pipeline.prompts import CARDS_INSTRUCTIONS, DEEPCUTS_INSTRUCTIONS, cards_payload, system_prompt
+    for text in (CARDS_INSTRUCTIONS, DEEPCUTS_INSTRUCTIONS, system_prompt(PROFILE, make_topics())):
+        assert not re.search(r"\bdoi\b", text.lower())
+    holes = cards_payload([(_pick(1)[0], "ai")], IDS)["output"]["cards"][0]["rabbit_holes"]
+    assert all("wiki" in h and "url" not in h for h in holes)
+
+
+class KnownTitles:
+    """A Verifier stand-in that knows these Wikipedia titles."""
+
+    def __init__(self, titles):
+        self.titles = set(titles)
+
+    def prefetch(self, titles):
+        pass
+
+    def wiki(self, title):
+        if title not in self.titles:
+            return None
+        return {"url": "https://en.wikipedia.org/wiki/" + title.replace(" ", "_"), "image": None, "source": "Wikipedia"}
+
+    def paper(self, url, title):
+        return None
+
+
+def _card(id, holes):
+    return {"id": id, "title": f"Paper {id}", "hook": "A hook", "rabbit_holes": [
+        {"title": t, "hook": "h", "body": "b", "url": "https://en.wikipedia.org/wiki/" + t.replace(" ", "_"),
+         "image": None, "source": "Wikipedia"} for t in holes]}
+
+
+def test_refill_tops_up_only_thin_cards_with_new_verified_holes():
+    p1, p2, p3 = _card("p1", ["Buck converter"]), _card("p2", ["MOSFET", "FinFET"]), _card("p3", ["Silicon carbide"])
+    stub = StubLLM([{"cards": [
+        {"id": "p1", "rabbit_holes": [_hole("Buck converter"), _hole("Made up"), _hole("MOSFET")]},
+        {"id": "p3", "rabbit_holes": [_hole("FinFET"), _hole("Gallium nitride"), _hole("Tokamak")]},
+    ]}])
+    known = KnownTitles({"Buck converter", "MOSFET", "FinFET", "Gallium nitride", "Tokamak", "Silicon carbide"})
+    added, exhausted = refill_holes([p1, p2, p3], {"p1": ["Stellarator symmetry"]}, make_topics(), PROFILE, stub, known)
+    assert (added, exhausted) == (3, False)
+    assert [h["title"] for h in p1["rabbit_holes"]] == ["Buck converter", "MOSFET"]  # duplicate and made-up skipped
+    assert [h["title"] for h in p3["rabbit_holes"]] == ["Silicon carbide", "FinFET", "Gallium nitride"]  # capped at 3
+    assert [c["id"] for c in stub.payloads[0]["cards"]] == ["p1", "p3"]  # p2 already has 2
+    assert stub.payloads[0]["cards"][0]["avoid"] == ["Buck converter", "Stellarator symmetry"]
+
+
+def test_refill_keeps_cards_as_they_are_when_quota_runs_out():
+    p1 = _card("p1", ["Buck converter"])
+    added, exhausted = refill_holes([p1], {}, make_topics(), PROFILE, StubLLM([LLMExhausted("x")]), KnownTitles(set()))
+    assert (added, exhausted) == (0, True) and len(p1["rabbit_holes"]) == 1

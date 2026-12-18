@@ -21,7 +21,7 @@ from .models import Config
 from .publish import build_meta, write_site
 from .state import added_last_24h, load_state, prune, read_json
 from .triage import daily_budget, select, triage
-from .writer import write_cards
+from .writer import MIN_HOLES, refill_holes, write_cards
 
 NO_CARDS_YET = "No cards yet: the first drop lands after the next scheduled run."
 
@@ -77,6 +77,7 @@ def run(mode: str, cfg: Config, state_dir: Path, out_dir: Path, app_dir: Path, h
         verifier = Verifier(http, sleep=sleep, arxiv_delay=cfg.settings.arxiv_delay_s)
         verifier.prefetch([h["wiki"] for c in new_cards for h in c["rabbit_holes"] if h.get("wiki")])
         kept = total = 0
+        dropped: dict[str, list[str]] = {}
         for card in new_cards:
             holes = card["rabbit_holes"]
             card["rabbit_holes"] = verify_holes(holes, verifier)
@@ -84,8 +85,13 @@ def run(mode: str, cfg: Config, state_dir: Path, out_dir: Path, app_dir: Path, h
             ok = {h["title"] for h in card["rabbit_holes"]}
             for h in holes:
                 if h["title"] not in ok:
+                    dropped.setdefault(card["id"], []).append(h["title"])
                     log(f"  dropped hole {h['title']!r} wiki={h.get('wiki')!r} url={h.get('url')!r}")
         phase("verify", f"{kept}/{total} rabbit holes verified")
+        thin = sum(len(c["rabbit_holes"]) < MIN_HOLES for c in new_cards)
+        if thin and not partial:  # one more ask for cards whose links failed; a liked card should open rabbit holes
+            refilled, partial = refill_holes(new_cards, dropped, cfg.topics, cfg.profile, llm, verifier)
+            phase("refill", f"{refilled} rabbit holes added to {thin} thin cards")
         attach_images(new_cards, http, sleep=sleep, cap=cfg.settings.arxiv_figure_cap, delay=cfg.settings.arxiv_delay_s)
         phase("images")
         if partial:
